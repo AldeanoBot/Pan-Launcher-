@@ -2800,6 +2800,61 @@ body.low-end-mode .installation-card {
   color: #f3d284;
 }
 
+.rpacks-linked-banner {
+  border-color: rgba(74, 222, 128, 0.42);
+  background: rgba(74, 222, 128, 0.08);
+}
+
+.rpacks-linked-banner .mods-compat-banner-text strong {
+  color: #bbf7d0;
+}
+
+.rpacks-linked-banner .mods-compat-banner-text span {
+  color: #86efac;
+}
+
+.rpack-paths-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(240, 178, 58, 0.25);
+  border-radius: var(--radius-sm);
+  background: rgba(240, 178, 58, 0.05);
+}
+
+.rpack-paths-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.rpack-paths-copy strong {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.rpack-paths-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rpack-paths-list code {
+  padding: 3px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-bright);
+  overflow-wrap: anywhere;
+}
+
 .custom-mods-list {
   display: grid;
   gap: 10px;

@@ -1130,27 +1130,24 @@ async function startServer() {
         const exeBuffer = buildWindowsExe(stubBuffer, winExeBundleBuffer, version);
         if (format === 'zip') {
           const pkg = new JSZip();
-          pkg.file('Pan-launcher-Setup.exe', exeBuffer);
           pkg.file('Instalar-Guiado.cmd', buildWindowsGuidedCmd());
           pkg.file('setup-gui.ps1', `\uFEFF${buildWindowsGuidedGuiPs1(version)}`);
           pkg.file('app-bundle.zip', winScriptBundleBuffer);
           pkg.file(
             'LEEME_SI_WINDOWS_BLOQUEA.txt',
             [
-              'INSTALADOR DE PAN-LAUNCHER (WINDOWS 10 / 11)',
-              '============================================',
+              'INSTALADOR OFICIAL DE PAN-LAUNCHER (WINDOWS 10 / 11)',
+              '====================================================',
               '',
-              'METODO RECOMENDADO (Si Windows bloquea archivos .exe sin firma):',
-              '1. Haz clic derecho en este ZIP -> "Extraer todo..." en una carpeta.',
+              '1. Haz clic derecho en Pan-launcher-Windows.zip -> "Extraer todo..." en una carpeta.',
               '2. Haz doble clic en: Instalar-Guiado.cmd',
-              '   Abre el asistente de 4 pasos de Pan-launcher sin usar ejecutables .exe sin firma.',
+              '   Abre el asistente de 4 pasos de Pan-launcher (sin ejecutables .exe sin firma).',
+              '3. Incluye soporte completo para Mods (.jar), Resource Packs (.zip), Java 25 y carpeta compartida.',
+              '   Los Resource Packs (.zip) se guardan en:',
+              '   - %LOCALAPPDATA%\\Pan-launcher\\shared\\resourcepacks',
+              '   - %APPDATA%\\.minecraft\\resourcepacks',
               '',
-              'SI QUIERES USAR Pan-launcher-Setup.exe DIRECTAMENTE:',
-              '- Si Windows dice "Windows protegio su PC": pulsa "Mas informacion" -> "Ejecutar de todas formas".',
-              '- Si Windows dice "Windows no tiene acceso al dispositivo, ruta de acceso o archivo especificado":',
-              '  a) Haz clic derecho en Pan-launcher-Setup.exe -> Propiedades -> marca abajo "Desbloquear" -> Aceptar.',
-              '  b) O abre Seguridad de Windows -> Proteccion contra virus y amenazas -> Historial de proteccion -> Permitir.',
-              '  c) O simplemente abre Instalar-Guiado.cmd tras extraer el ZIP.',
+              'Nota: Si ya tenias una version anterior, Instalar-Guiado.cmd actualiza encima sin borrar tus mods ni mundos.',
               '',
             ].join('\r\n')
           );

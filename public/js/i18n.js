@@ -329,13 +329,30 @@
     'rpack.err.tooLarge': '"{name}" supera el límite de 64 MB.',
     'rpack.err.invalidZip': '"{name}" no tiene una cabecera ZIP válida.',
     'rpack.err.saveFailed': 'No se pudo guardar {name} en la carpeta local.',
-    'rpack.err.legacyHostUpdate': 'La versión anterior del .exe no sincroniza Resource Packs .zip en local. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd para actualizar sin perder nada.',
-    'rpack.warn.legacyHostSaved': '{count} pack(s) añadido(s) al launcher. Actualiza con Pan-launcher-Windows.zip (Instalar-Guiado.cmd) para sincronizarlo también en la carpeta local de Minecraft.',
-    'rpack.legacyBannerTitle': 'Actualiza tu app de Windows para activar Resource Packs (.zip) dentro del juego',
-    'rpack.legacyBannerSub': 'Estás ejecutando una versión anterior del .exe sin soporte local de .zip. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd (actualiza encima sin borrar tus mods ni mundos).',
+    'rpack.err.legacyHostUpdate': 'La versión anterior del .exe no sincroniza Resource Packs .zip en local. Descarga Pan-launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».',
+    'rpack.warn.legacyHostSaved': '{count} pack(s) añadido(s) solo en memoria (no en tu carpeta local). Pulsa «Elegir carpeta resourcepacks» o actualiza con Pan-launcher-Windows.zip.',
+    'rpack.warn.browserOnlySaved': '{count} pack(s) cargado(s) en la vista web, pero AÚN NO están en tu carpeta resourcepacks de Minecraft. Pulsa «Elegir carpeta resourcepacks» arriba para copiarlos a tu PC.',
+    'rpack.legacyBannerTitle': 'Actualiza tu app de Windows para sincronizar Resource Packs (.zip) automáticamente',
+    'rpack.legacyBannerSub': 'Estás ejecutando una versión anterior del .exe sin sincronización local. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd, o vincula tu carpeta .minecraft/resourcepacks abajo.',
     'rpack.legacyBannerBtn': 'Descargar actualización (.zip)',
+    'rpack.webUnlinkedTitle': 'Solo vista previa web: vincula tu carpeta resourcepacks de Windows',
+    'rpack.webUnlinkedSub': 'En el navegador, los .zip no entran solos en tu carpeta de Minecraft hasta que la elijas una vez (o uses Pan-launcher-Windows.zip → Instalar-Guiado.cmd).',
+    'rpack.linkedBannerTitle': 'Carpeta local vinculada: {folder}',
+    'rpack.linkedBannerSub': 'Todos los .zip que añadas o quites se escriben directamente dentro de esta carpeta de tu equipo.',
+    'rpack.linkFolderBtn': 'Elegir carpeta resourcepacks',
+    'rpack.changeFolderBtn': 'Cambiar carpeta',
+    'rpack.unlinkFolderBtn': 'Desvincular',
+    'rpack.diskPathsLabel': 'Carpetas sincronizadas automáticamente:',
+    'rpack.openMcFolder': 'Abrir .minecraft/resourcepacks',
+    'rpack.msg.folderLinkedOk': 'Carpeta "{folder}" vinculada ({count} .zip sincronizados en disco).',
+    'rpack.msg.folderUnlinked': 'Carpeta local desvinculada.',
+    'rpack.msg.savedToDiskDir': '{count} pack(s) copiado(s) en {dir} y en .minecraft/resourcepacks.',
+    'rpack.msg.savedToLinkedDir': '{count} pack(s) guardado(s) directamente en tu carpeta "{folder}".',
+    'rpack.err.pickerUnsupported': 'Tu navegador no permite vincular carpetas locales directamente. Usa Chrome/Edge o abre Pan-launcher-Windows.zip (Instalar-Guiado.cmd).',
+    'rpack.err.pickerIframeBlocked': 'Por seguridad del iframe el selector de carpetas está bloqueado aquí. Abre la web en una pestaña directa o usa Pan-launcher-Windows.zip.',
+    'rpack.err.pickerDenied': 'Permiso de escritura denegado sobre la carpeta seleccionada.',
     'rpack.err.notFound': 'Resource pack no encontrado.',
-    'rpack.err.openFolderWeb': 'En la vista previa web no existe carpeta local; arrastra tus .zip directamente a esta pantalla.',
+    'rpack.err.openFolderWeb': 'En la vista previa web no se puede abrir el Explorador solo; pulsa «Elegir carpeta resourcepacks» para vincular tu carpeta de Windows.',
 
     // Performance view & engine
     'perf.eyebrow': 'OPTIMIZACIÓN Y MODO PVP',
@@ -878,8 +895,9 @@
     'bridge.reqAuthOffline': 'Crea o selecciona un perfil local en Jugadores para poder iniciar.',
     'bridge.reqAuthOnline': 'Inicia sesión con Microsoft en Cuentas o activa el Modo Offline en Jugadores.',
     'bridge.reqRamInvalid': 'La memoria inicial debe ser menor que la RAM máxima configurada.',
-    'bridge.webLaunchNeedsApp': 'Para abrir Minecraft Java real descarga e inicia Pan Launcher (.exe/.zip en Windows o .sh en Linux) desde Ajustes.',
+    'bridge.webLaunchNeedsApp': 'Para abrir Minecraft Java real descarga e inicia Pan Launcher (.zip con Instalar-Guiado.cmd en Windows o .sh en Linux) desde Ajustes.',
     'bridge.modsOpenWebErr': 'En la vista previa web no existe carpeta local; arrastra tus .jar directamente a esta pantalla.',
+    'bridge.folderOpenWebErr': 'Desde la vista previa web no es posible abrir el explorador local de carpetas; usa «Copiar ruta».',
     'bridge.msDesktopOnly': 'El inicio de sesión OAuth de Microsoft requiere la aplicación de escritorio. Para probar aquí, cambia a Modo Offline en Jugadores.'
   };
 
@@ -1208,13 +1226,30 @@
     'rpack.err.tooLarge': '"{name}" exceeds the 64 MB size limit.',
     'rpack.err.invalidZip': '"{name}" does not have a valid ZIP header.',
     'rpack.err.saveFailed': 'Could not save {name} to the local folder.',
-    'rpack.err.legacyHostUpdate': 'The older .exe host does not sync local .zip Resource Packs. Download Pan-launcher-Windows.zip and open Instalar-Guiado.cmd to update without losing data.',
-    'rpack.warn.legacyHostSaved': '{count} pack(s) added to the launcher. Update with Pan-launcher-Windows.zip (Instalar-Guiado.cmd) to sync them into your local Minecraft folder as well.',
-    'rpack.legacyBannerTitle': 'Update your Windows desktop app to activate .zip Resource Packs in-game',
-    'rpack.legacyBannerSub': 'You are running an older .exe host without local .zip folder sync. Download Pan-launcher-Windows.zip and run Instalar-Guiado.cmd (updates cleanly without deleting mods or worlds).',
+    'rpack.err.legacyHostUpdate': 'The older .exe host does not sync local .zip Resource Packs. Download Pan-launcher-Windows.zip (Instalar-Guiado.cmd) or click "Select resourcepacks folder".',
+    'rpack.warn.legacyHostSaved': '{count} pack(s) added in memory only (not written to your local folder). Click "Select resourcepacks folder" or update with Pan-launcher-Windows.zip.',
+    'rpack.warn.browserOnlySaved': '{count} pack(s) loaded in web preview, NOT yet in your Minecraft resourcepacks folder. Click "Select resourcepacks folder" above to write them to disk.',
+    'rpack.legacyBannerTitle': 'Update your Windows desktop app to sync .zip Resource Packs automatically',
+    'rpack.legacyBannerSub': 'You are running an older .exe host without local .zip sync. Download Pan-launcher-Windows.zip and run Instalar-Guiado.cmd, or link your .minecraft/resourcepacks folder below.',
     'rpack.legacyBannerBtn': 'Download update (.zip)',
+    'rpack.webUnlinkedTitle': 'Web preview mode: link your Windows resourcepacks folder',
+    'rpack.webUnlinkedSub': 'In browser mode, .zip files cannot be written to your Minecraft folder until you select it once (or run Pan-launcher-Windows.zip → Instalar-Guiado.cmd).',
+    'rpack.linkedBannerTitle': 'Local folder linked: {folder}',
+    'rpack.linkedBannerSub': 'Every .zip you add or remove here is written directly into this folder on your PC.',
+    'rpack.linkFolderBtn': 'Select resourcepacks folder',
+    'rpack.changeFolderBtn': 'Change folder',
+    'rpack.unlinkFolderBtn': 'Unlink',
+    'rpack.diskPathsLabel': 'Automatically synced folders:',
+    'rpack.openMcFolder': 'Open .minecraft/resourcepacks',
+    'rpack.msg.folderLinkedOk': 'Folder "{folder}" linked ({count} .zip file(s) synced to disk).',
+    'rpack.msg.folderUnlinked': 'Local folder unlinked.',
+    'rpack.msg.savedToDiskDir': '{count} pack(s) written to {dir} and .minecraft/resourcepacks.',
+    'rpack.msg.savedToLinkedDir': '{count} pack(s) saved directly into your "{folder}" folder.',
+    'rpack.err.pickerUnsupported': 'Your browser cannot link local folders directly. Use Chrome/Edge or launch Pan-launcher-Windows.zip (Instalar-Guiado.cmd).',
+    'rpack.err.pickerIframeBlocked': 'Folder picking is blocked inside this iframe. Open the site in a direct browser tab or use Pan-launcher-Windows.zip.',
+    'rpack.err.pickerDenied': 'Write permission denied for the selected folder.',
     'rpack.err.notFound': 'Resource pack not found.',
-    'rpack.err.openFolderWeb': 'Local folders cannot be opened in web preview; drag your .zip files directly onto this screen.',
+    'rpack.err.openFolderWeb': 'Local Explorer cannot open automatically in web preview; click "Select resourcepacks folder" to link your Windows folder.',
 
     // Performance view & engine
     'perf.eyebrow': 'OPTIMIZATION & PVP MODE',
@@ -1757,8 +1792,9 @@
     'bridge.reqAuthOffline': 'Create or select a local profile under Players to launch.',
     'bridge.reqAuthOnline': 'Sign in with Microsoft under Accounts or switch to Offline Mode in Players.',
     'bridge.reqRamInvalid': 'Initial RAM must be lower than configured maximum RAM.',
-    'bridge.webLaunchNeedsApp': 'To launch real Minecraft Java, download and run Pan Launcher (.exe/.zip on Windows or .sh on Linux) from Settings.',
+    'bridge.webLaunchNeedsApp': 'To launch real Minecraft Java, download and run Pan Launcher (.zip with Instalar-Guiado.cmd on Windows or .sh on Linux) from Settings.',
     'bridge.modsOpenWebErr': 'Local folders cannot be opened in web preview; drag your .jar files directly onto this screen.',
+    'bridge.folderOpenWebErr': 'Local folders cannot be opened in web preview; use "Copy path".',
     'bridge.msDesktopOnly': 'Microsoft OAuth login requires the desktop app. To test here, switch to Offline Mode under Players.'
   };
 
@@ -1873,6 +1909,15 @@
   function setLang(rawLang, options) {
     const lang = normalizeLang(rawLang);
     safeStorageSet(STORAGE_KEY, lang);
+    try {
+      if (typeof window !== 'undefined' && window.location && window.history && typeof window.history.replaceState === 'function' && queryLangOverride()) {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('lang');
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // Ignore history/URL restriction errors
+    }
     hydrateShell();
     if (options && options.syncConfig !== false && Nexus.api && typeof Nexus.api.updateConfig === 'function' && Nexus.state && Nexus.state.config) {
       Nexus.state.config.general.language = lang;

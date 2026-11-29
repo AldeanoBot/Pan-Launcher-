@@ -293,6 +293,111 @@
     }
   }
 
+  const RPACK_FOLDER_DB = 'pan_launcher_folders_db';
+  const RPACK_FOLDER_STORE = 'handles';
+  const RPACK_FOLDER_KEY = 'resourcepacks_dir';
+
+  function openFolderHandleDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof window === 'undefined' || !window.indexedDB) {
+        resolve(null);
+        return;
+      }
+      const req = window.indexedDB.open(RPACK_FOLDER_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(RPACK_FOLDER_STORE)) {
+          db.createObjectStore(RPACK_FOLDER_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB error'));
+    });
+  }
+
+  async function rpackDirHandlePut(handle) {
+    try {
+      const db = await openFolderHandleDb();
+      if (!db) return false;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(RPACK_FOLDER_STORE, 'readwrite');
+        tx.objectStore(RPACK_FOLDER_STORE).put(handle, RPACK_FOLDER_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function rpackDirHandleGet() {
+    try {
+      const db = await openFolderHandleDb();
+      if (!db) return null;
+      const res = await new Promise((resolve) => {
+        const tx = db.transaction(RPACK_FOLDER_STORE, 'readonly');
+        const req = tx.objectStore(RPACK_FOLDER_STORE).get(RPACK_FOLDER_KEY);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      db.close();
+      return res;
+    } catch {
+      return null;
+    }
+  }
+
+  async function rpackDirHandleDelete() {
+    try {
+      const db = await openFolderHandleDb();
+      if (!db) return;
+      await new Promise((resolve) => {
+        const tx = db.transaction(RPACK_FOLDER_STORE, 'readwrite');
+        tx.objectStore(RPACK_FOLDER_STORE).delete(RPACK_FOLDER_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+      db.close();
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function ensureDirHandlePermission(handle, askUser) {
+    if (!handle) return false;
+    try {
+      if (typeof handle.queryPermission === 'function') {
+        const cur = await handle.queryPermission({ mode: 'readwrite' });
+        if (cur === 'granted') return true;
+      }
+      if (askUser && typeof handle.requestPermission === 'function') {
+        const next = await handle.requestPermission({ mode: 'readwrite' });
+        return next === 'granted';
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  async function writeRpackToDirHandle(handle, filename, buffer) {
+    const fileHandle = await handle.getFileHandle(filename, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(buffer);
+    await writable.close();
+  }
+
+  async function removeRpackFromDirHandle(handle, filename) {
+    if (!handle || !filename) return;
+    try {
+      await handle.removeEntry(filename);
+    } catch {
+      // Ignore NotFoundError or missing permissions
+    }
+  }
+
   // Bus de eventos simple
   const listeners = {
     installProgress: new Set(),
@@ -474,13 +579,23 @@
         if (data && data.ok) {
           const canLaunchJava = Boolean(data.canLaunchJava);
           let supportsResourcePacks = !canLaunchJava || Boolean(data.resourcePacks);
-          if (canLaunchJava && !supportsResourcePacks) {
+          let resourcePacksDir = '';
+          let resourcePacksMcDir = '';
+          if (canLaunchJava) {
             try {
               const rpResp = await fetch('/api/local/resourcepacks', { cache: 'no-store' });
               const rpCt = rpResp.headers.get('content-type') || '';
               if (rpResp.ok && rpCt.includes('application/json')) {
                 const rpData = await rpResp.json().catch(() => null);
-                supportsResourcePacks = Boolean(rpData && rpData.ok);
+                if (rpData && rpData.ok) {
+                  supportsResourcePacks = true;
+                  resourcePacksDir = String(rpData.dir || '');
+                  resourcePacksMcDir = String(rpData.mcDir || '');
+                } else {
+                  supportsResourcePacks = false;
+                }
+              } else {
+                supportsResourcePacks = false;
               }
             } catch {
               supportsResourcePacks = false;
@@ -489,7 +604,9 @@
           localHostHealthCache = {
             canLaunchJava,
             service: data.service || 'local',
-            supportsResourcePacks
+            supportsResourcePacks,
+            resourcePacksDir,
+            resourcePacksMcDir
           };
           return localHostHealthCache;
         }
@@ -497,7 +614,13 @@
     } catch {
       // Ignore network errors
     }
-    return { canLaunchJava: false, service: 'web', supportsResourcePacks: true };
+    return {
+      canLaunchJava: false,
+      service: 'web',
+      supportsResourcePacks: true,
+      resourcePacksDir: '',
+      resourcePacksMcDir: ''
+    };
   }
 
   async function apiFetchJson(url) {
@@ -1204,10 +1327,23 @@
           { key: 'screenshots', label: 'Capturas', path: `${base}/screenshots`, exists: false, isDirectory: false, reason: 'Se crea con la primera captura (F2).' }
         ];
       },
-      open: async () => ({
-        ok: false,
-        error: 'Desde la vista previa web no es posible abrir el explorador local de carpetas; usa «Copiar ruta».'
-      }),
+      open: async (_installationId, key) => {
+        const health = await checkLocalHostHealth();
+        if (health.canLaunchJava) {
+          if (key === 'resourcepacks' && health.supportsResourcePacks) {
+            const resp = await fetch('/api/local/resourcepacks/open-folder', { method: 'POST' });
+            return resp.json().catch(() => ({ ok: true }));
+          }
+          if (key === 'mods') {
+            const resp = await fetch('/api/local/mods/open-folder', { method: 'POST' });
+            return resp.json().catch(() => ({ ok: true }));
+          }
+        }
+        return {
+          ok: false,
+          error: tr('bridge.folderOpenWebErr', null, 'Desde la vista previa web no es posible abrir el explorador local de carpetas; usa «Copiar ruta».')
+        };
+      },
       copy: async (installationId, key) => {
         const list = await window.nexus.folders.list(installationId);
         const found = list.find((item) => item.key === key);
@@ -1937,11 +2073,84 @@
       }
     }),
     resourcePacks: Object.freeze({
+      folderStatus: async () => {
+        const handle = await rpackDirHandleGet();
+        const supported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+        let granted = false;
+        if (handle) {
+          granted = await ensureDirHandlePermission(handle, false);
+        }
+        return {
+          supported,
+          linked: Boolean(handle),
+          granted,
+          folderName: handle && handle.name ? String(handle.name) : ''
+        };
+      },
+      linkFolder: async () => {
+        if (typeof window === 'undefined' || typeof window.showDirectoryPicker !== 'function') {
+          return {
+            ok: false,
+            unsupported: true,
+            error: tr('rpack.err.pickerUnsupported', null, 'Tu navegador no permite vincular carpetas locales directamente. Usa Pan-launcher-Windows.zip (Instalar-Guiado.cmd) para sincronizarlo en Windows.')
+          };
+        }
+        let handle = null;
+        try {
+          handle = await window.showDirectoryPicker({ id: 'pan-resourcepacks', mode: 'readwrite' });
+        } catch (err) {
+          if (err && err.name === 'AbortError') {
+            return { ok: false, cancelled: true };
+          }
+          if (err && err.name === 'SecurityError') {
+            return {
+              ok: false,
+              blocked: true,
+              error: tr('rpack.err.pickerIframeBlocked', null, 'Por seguridad del iframe no se puede abrir el selector de carpetas aquí. Abre la web en una pestaña directa o usa Pan-launcher-Windows.zip (Instalar-Guiado.cmd).')
+            };
+          }
+          return { ok: false, error: (err && err.message) || tr('msg.folderOpenFail', null, 'No se pudo vincular la carpeta.') };
+        }
+        const okPerm = await ensureDirHandlePermission(handle, true);
+        if (!okPerm) {
+          return {
+            ok: false,
+            error: tr('rpack.err.pickerDenied', null, 'Permiso de escritura denegado sobre la carpeta seleccionada.')
+          };
+        }
+        await rpackDirHandlePut(handle);
+        let syncedCount = 0;
+        for (const pack of store.resourcePacks) {
+          if (!pack || !pack.id || !pack.filename) continue;
+          const buf = await rpackStoreGet(pack.id);
+          if (buf && buf.byteLength >= 4) {
+            try {
+              await writeRpackToDirHandle(handle, pack.filename, buf);
+              syncedCount += 1;
+            } catch {
+              // Skip unreadable handle entry
+            }
+          }
+        }
+        return {
+          ok: true,
+          folderName: handle && handle.name ? String(handle.name) : 'resourcepacks',
+          syncedCount
+        };
+      },
+      unlinkFolder: async () => {
+        await rpackDirHandleDelete();
+        return { ok: true };
+      },
       list: async () => {
         const health = await checkLocalHostHealth();
         if (health.canLaunchJava && health.supportsResourcePacks) {
           try {
             const resp = await apiFetchJson('/api/local/resourcepacks');
+            if (localHostHealthCache) {
+              localHostHealthCache.resourcePacksDir = String(resp.dir || '');
+              localHostHealthCache.resourcePacksMcDir = String(resp.mcDir || '');
+            }
             const diskFiles = Array.isArray(resp.files) ? resp.files : [];
             const diskMap = new Map(diskFiles.map((f) => [String(f.filename), Number(f.size) || 0]));
             const inspector = window.Nexus && window.Nexus.resourcePackInspector;
@@ -2084,7 +2293,19 @@
         let added = 0;
         let skipped = 0;
         let normalizedCount = 0;
+        let diskSavedCount = 0;
+        let savedDir = health.resourcePacksDir || '';
+        let savedMcDir = health.resourcePacksMcDir || '';
         let legacyHostSyncRequired = Boolean(health.canLaunchJava && !health.supportsResourcePacks);
+        let linkedHandle = null;
+        let linkedFolderName = '';
+        if (!health.canLaunchJava || legacyHostSyncRequired) {
+          const candidateHandle = await rpackDirHandleGet();
+          if (candidateHandle && await ensureDirHandlePermission(candidateHandle, true)) {
+            linkedHandle = candidateHandle;
+            linkedFolderName = candidateHandle.name ? String(candidateHandle.name) : 'resourcepacks';
+          }
+        }
         const errors = [];
 
         for (const file of files) {
@@ -2128,6 +2349,7 @@
             : { name: filename.replace(/\.zip$/i, ''), description: '', packFormat: null, minFormat: null, maxFormat: null, mcVersionRangeLabel: '—', hasMcmeta: false, iconDataUrl: '', normalized: wasNormalized, isShaderPack: false };
 
           let savedFilename = filename;
+          let savedThisToDisk = false;
           if (health.canLaunchJava && health.supportsResourcePacks) {
             const upResp = await fetch(`/api/local/resourcepacks/upload?filename=${encodeURIComponent(filename)}`, {
               method: 'POST',
@@ -2144,8 +2366,25 @@
                 throw new Error(upJson.error || tr('rpack.err.saveFailed', { name: filename }, `No se pudo guardar ${filename} en la carpeta local.`));
               }
               if (upJson.filename) savedFilename = String(upJson.filename);
+              if (upJson.dir) savedDir = String(upJson.dir);
+              if (upJson.mcDir) savedMcDir = String(upJson.mcDir);
+              if (localHostHealthCache) {
+                if (savedDir) localHostHealthCache.resourcePacksDir = savedDir;
+                if (savedMcDir) localHostHealthCache.resourcePacksMcDir = savedMcDir;
+              }
+              savedThisToDisk = true;
             }
           }
+
+          if (!savedThisToDisk && linkedHandle) {
+            try {
+              await writeRpackToDirHandle(linkedHandle, savedFilename, finalBuf);
+              savedThisToDisk = true;
+            } catch {
+              // Fall back to IndexedDB if write fails
+            }
+          }
+          if (savedThisToDisk) diskSavedCount += 1;
 
           const existingIdx = store.resourcePacks.findIndex((p) => p.filename === savedFilename);
           const id = existingIdx >= 0 ? store.resourcePacks[existingIdx].id : randomId('rpack');
@@ -2175,7 +2414,20 @@
           added += 1;
         }
         saveStore();
-        return { added, skipped, normalizedCount, legacyHostSyncRequired, errors, items: clone(store.resourcePacks) };
+        return {
+          added,
+          skipped,
+          normalizedCount,
+          legacyHostSyncRequired,
+          savedToDisk: diskSavedCount > 0,
+          browserOnly: added > 0 && diskSavedCount === 0,
+          diskSavedCount,
+          savedDir,
+          savedMcDir,
+          linkedFolderName,
+          errors,
+          items: clone(store.resourcePacks)
+        };
       },
       toggle: async (id, enabled) => {
         const target = store.resourcePacks.find((p) => p.id === id);
@@ -2214,6 +2466,11 @@
           } catch {
             // Ignore unlink error
           }
+        } else if (removed && removed.filename) {
+          const handle = await rpackDirHandleGet();
+          if (handle && await ensureDirHandlePermission(handle, false)) {
+            await removeRpackFromDirHandle(handle, removed.filename);
+          }
         }
         return clone(store.resourcePacks);
       },
@@ -2233,27 +2490,28 @@
         }
         return { disabledCount, items: clone(store.resourcePacks) };
       },
-      openFolder: async () => {
+      openFolder: async (target) => {
         const health = await checkLocalHostHealth();
         if (!health.canLaunchJava) {
           return {
             ok: false,
-            error: tr('rpack.err.openFolderWeb', null, 'En la vista previa web no existe carpeta local; arrastra tus .zip directamente a esta pantalla.')
+            error: tr('rpack.err.openFolderWeb', null, 'En la vista previa web no se puede abrir el Explorador solo; pulsa «Elegir carpeta resourcepacks» para vincular tu carpeta de Windows.')
           };
         }
         if (!health.supportsResourcePacks) {
           return {
             ok: false,
-            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no soporta Resource Packs locales. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd para actualizar.')
+            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no sincroniza Resource Packs locales. Descarga Pan-launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».')
           };
         }
-        const resp = await fetch('/api/local/resourcepacks/open-folder', { method: 'POST' });
+        const suffix = target === 'minecraft' ? '?target=minecraft' : '';
+        const resp = await fetch(`/api/local/resourcepacks/open-folder${suffix}`, { method: 'POST' });
         const ct = resp.headers.get('content-type') || '';
         if (!ct.includes('application/json')) {
           if (localHostHealthCache) localHostHealthCache.supportsResourcePacks = false;
           return {
             ok: false,
-            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no soporta Resource Packs locales. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd para actualizar.')
+            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no sincroniza Resource Packs locales. Descarga Pan-launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».')
           };
         }
         return resp.json().catch(() => ({ ok: true }));

@@ -92,6 +92,10 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(serverPs1, /Resolve-LoaderCatalog/);
   assert.match(serverPs1, /Get-QueryParamUtf8/);
   assert.match(serverPs1, /Resolve-ResourcePackDiskPath/);
+  assert.match(serverPs1, /Get-ResourcePackMirrorDirs/);
+  assert.match(serverPs1, /Sync-ResourcePackToTargets/);
+  assert.match(serverPs1, /Remove-ResourcePackFromTargets/);
+  assert.match(serverPs1, /\.minecraft\\+resourcepacks/);
   assert.match(serverPs1, /Extension -ieq "\.zip"/);
   assert.match(serverPs1, /Start-LaunchWorker/);
   assert.match(serverPs1, /KeepAlive = \$false/);
@@ -194,6 +198,9 @@ test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepac
   assert.match(serverPy, /merge_options_txt/);
   assert.match(serverPy, /normalize_resource_packs_dir/);
   assert.match(serverPy, /resolve_resource_pack_disk_path/);
+  assert.match(serverPy, /get_mc_resourcepacks_dir/);
+  assert.match(serverPy, /sync_resourcepack_to_targets/);
+  assert.match(serverPy, /remove_resourcepack_from_targets/);
   assert.match(serverPy, /bootstrap_shared_state/);
   assert.match(serverPy, /sync_shared_file_newest/);
   assert.match(serverPy, /link_shared_dir/);
@@ -244,6 +251,21 @@ test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepac
       '  txt2 = opt.read_text(encoding="utf-8")',
       '  assert "resourcePacks:[\\"CoolPack.zip\\"]" in txt2, txt2',
       '  assert "incompatibleResourcePacks:[]" in txt2, txt2',
+      '  fake_home = d / "home"',
+      '  fake_app = d / "appbase"',
+      '  (fake_app / "instances" / "pvp" / "resourcepacks").mkdir(parents=True)',
+      '  mod.APP_BASE = fake_app',
+      '  mod.Path.home = classmethod(lambda cls: fake_home)',
+      '  payload = b"PK\\x03\\x04TEST_PACK_BYTES"',
+      '  synced = mod.sync_resourcepack_to_targets("PvP Cuties v1.6.3.zip", payload)',
+      '  assert len(synced) >= 3, synced',
+      '  assert (fake_app / "shared" / "resourcepacks" / "PvP Cuties v1.6.3.zip").read_bytes() == payload',
+      '  assert (fake_app / "instances" / "pvp" / "resourcepacks" / "PvP Cuties v1.6.3.zip").read_bytes() == payload',
+      '  assert mod.get_mc_resourcepacks_dir().joinpath("PvP Cuties v1.6.3.zip").read_bytes() == payload',
+      '  mod.remove_resourcepack_from_targets("PvP Cuties v1.6.3.zip")',
+      '  assert not (fake_app / "shared" / "resourcepacks" / "PvP Cuties v1.6.3.zip").exists()',
+      '  assert not (fake_app / "instances" / "pvp" / "resourcepacks" / "PvP Cuties v1.6.3.zip").exists()',
+      '  assert not mod.get_mc_resourcepacks_dir().joinpath("PvP Cuties v1.6.3.zip").exists()',
     ].join('\n');
     execFileSync('python3', ['-c', pyTest], { stdio: 'pipe' });
   } finally {

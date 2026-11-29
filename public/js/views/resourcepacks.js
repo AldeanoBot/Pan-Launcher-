@@ -131,8 +131,13 @@
     const mcVersion = resolveTargetMcVersion(state);
     const inspector = Nexus.resourcePackInspector || null;
     const targetFmt = inspector ? inspector.resourcePackFormatForMcVersion(mcVersion) : null;
-    const rpState = state.resourcePacks || { items: [], uploading: false };
+    const rpState = state.resourcePacks || { items: [], uploading: false, folderBinding: null };
     const packs = Array.isArray(rpState.items) ? rpState.items : [];
+    const hostStatus = state.hostStatus || { canLaunchJava: false, supportsResourcePacks: true };
+    const isDesktopFull = Boolean(hostStatus.canLaunchJava && hostStatus.supportsResourcePacks !== false);
+    const isLegacyHost = Boolean(hostStatus.canLaunchJava && hostStatus.supportsResourcePacks === false);
+    const folderBinding = rpState.folderBinding || { supported: false, linked: false, granted: false, folderName: '' };
+    const isLinkedLocal = Boolean(folderBinding.linked && folderBinding.folderName);
     const enabledCount = packs.filter((p) => p && p.enabled).length;
     const incompatibleEnabled = inspector
       ? packs.filter((p) => {
@@ -149,6 +154,80 @@
 
     let activeCounter = 0;
 
+    let hostFolderBanner = '';
+    if (isDesktopFull) {
+      const sharedPath = hostStatus.resourcePacksDir || '';
+      const mcPath = hostStatus.resourcePacksMcDir || '';
+      if (sharedPath || mcPath) {
+        hostFolderBanner = `
+          <div class="rpack-paths-bar" role="status">
+            <div class="rpack-paths-copy">
+              <strong>${escapeHtml(t('rpack.diskPathsLabel'))}</strong>
+              <div class="rpack-paths-list">
+                ${sharedPath ? `<code>${escapeHtml(sharedPath)}</code>` : ''}
+                ${mcPath ? `<code>${escapeHtml(mcPath)}</code>` : ''}
+              </div>
+            </div>
+            ${mcPath ? `
+              <button type="button" class="btn btn-xs" data-action="rpacks-open-mc-folder">
+                <span data-icon="folder"></span> ${escapeHtml(t('rpack.openMcFolder'))}
+              </button>` : ''}
+          </div>`;
+      }
+    } else if (isLinkedLocal) {
+      hostFolderBanner = `
+        <div class="catalog-warning mods-compat-banner rpacks-linked-banner" role="status">
+          <div class="mods-compat-banner-text">
+            <strong>${escapeHtml(t('rpack.linkedBannerTitle', { folder: folderBinding.folderName }))}</strong>
+            <span>${escapeHtml(t('rpack.linkedBannerSub'))}</span>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-sm btn-outline-accent" data-action="rpacks-link-folder">
+              <span data-icon="folder"></span> ${escapeHtml(t('rpack.changeFolderBtn'))}
+            </button>
+            <button type="button" class="btn btn-sm" data-action="rpacks-unlink-folder">
+              ${escapeHtml(t('rpack.unlinkFolderBtn'))}
+            </button>
+          </div>
+        </div>`;
+    } else if (isLegacyHost) {
+      hostFolderBanner = `
+        <div class="catalog-warning mods-compat-banner rpacks-legacy-banner" role="status">
+          <div class="mods-compat-banner-text">
+            <strong>${escapeHtml(t('rpack.legacyBannerTitle'))}</strong>
+            <span>${escapeHtml(t('rpack.legacyBannerSub'))}</span>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-action="rpacks-link-folder">
+              <span data-icon="folder"></span> ${escapeHtml(t('rpack.linkFolderBtn'))}
+            </button>
+            <a class="btn btn-sm btn-outline-accent"
+               href="/api/pc/download-app?os=windows&format=zip"
+               download="Pan-launcher-Windows.zip">
+              <span data-icon="download"></span> ${escapeHtml(t('rpack.legacyBannerBtn'))}
+            </a>
+          </div>
+        </div>`;
+    } else {
+      hostFolderBanner = `
+        <div class="catalog-warning mods-compat-banner rpacks-legacy-banner" role="status">
+          <div class="mods-compat-banner-text">
+            <strong>${escapeHtml(t('rpack.webUnlinkedTitle'))}</strong>
+            <span>${escapeHtml(t('rpack.webUnlinkedSub'))}</span>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-action="rpacks-link-folder">
+              <span data-icon="folder"></span> ${escapeHtml(t('rpack.linkFolderBtn'))}
+            </button>
+            <a class="btn btn-sm"
+               href="/api/pc/download-app?os=windows&format=zip"
+               download="Pan-launcher-Windows.zip">
+              <span data-icon="download"></span> ${escapeHtml(t('rpack.legacyBannerBtn'))}
+            </a>
+          </div>
+        </div>`;
+    }
+
     return `
       <div class="page">
         ${pageHead(
@@ -159,13 +238,17 @@
              <button type="button" class="btn btn-primary btn-sm" data-action="rpacks-pick">
                <span data-icon="upload"></span> ${escapeHtml(t('rpack.addBtn', null, 'Añadir packs (.zip)'))}
              </button>
-             <button type="button" class="btn btn-sm" data-action="rpacks-open-folder">
-               <span data-icon="folder"></span> ${escapeHtml(t('rpack.openFolder', null, 'Abrir carpeta'))}
-             </button>
+             ${isDesktopFull
+               ? `<button type="button" class="btn btn-sm" data-action="rpacks-open-folder">
+                    <span data-icon="folder"></span> ${escapeHtml(t('rpack.openFolder', null, 'Abrir carpeta'))}
+                  </button>`
+               : `<button type="button" class="btn btn-sm" data-action="rpacks-link-folder">
+                    <span data-icon="folder"></span> ${escapeHtml(isLinkedLocal ? t('rpack.changeFolderBtn') : t('rpack.linkFolderBtn'))}
+                  </button>`}
            </div>`
         )}
 
-        <section id="rpacks-dropzone" class="panel mods-dropzone rpacks-dropzone${rpState.uploading ? ' is-uploading' : ''}" tabindex="0" role="button" aria-label="${escapeHtml(t('rpack.dropAria', null, 'Zona para arrastrar resource packs .zip'))}">
+        <section id="rpacks-dropzone" class="panel mods-dropzone rpacks-dropzone${rpState.uploading ? ' is-uploading' : ''}" tabindex="0" aria-label="${escapeHtml(t('rpack.dropAria', null, 'Zona para arrastrar resource packs .zip'))}">
           <input id="rpacks-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden>
           <div class="mods-dropzone-icon">
             <span data-icon="pack"></span>
@@ -179,18 +262,7 @@
           </button>
         </section>
 
-        ${(state.hostStatus && state.hostStatus.canLaunchJava && state.hostStatus.supportsResourcePacks === false) ? `
-          <div class="catalog-warning mods-compat-banner rpacks-legacy-banner" role="status">
-            <div class="mods-compat-banner-text">
-              <strong>${escapeHtml(t('rpack.legacyBannerTitle'))}</strong>
-              <span>${escapeHtml(t('rpack.legacyBannerSub'))}</span>
-            </div>
-            <a class="btn btn-sm btn-primary"
-               href="/api/pc/download-app?os=windows&format=zip"
-               download="Pan-launcher-Windows.zip">
-              <span data-icon="download"></span> ${escapeHtml(t('rpack.legacyBannerBtn'))}
-            </a>
-          </div>` : ''}
+        ${hostFolderBanner}
 
         ${incompatibleEnabled.length ? `
           <div class="catalog-warning mods-compat-banner" role="alert">

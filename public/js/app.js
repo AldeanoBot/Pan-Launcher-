@@ -840,13 +840,17 @@
   async function refreshResourcePacks() {
     const current = state();
     if (!current || !Nexus.api.resourcePacks) return;
-    const [items, hostStatus] = await Promise.all([
+    const [items, hostStatus, folderBinding] = await Promise.all([
       Nexus.api.resourcePacks.list(),
       Nexus.api.info && typeof Nexus.api.info.hostStatus === 'function'
         ? Nexus.api.info.hostStatus().catch(() => null)
+        : Promise.resolve(null),
+      typeof Nexus.api.resourcePacks.folderStatus === 'function'
+        ? Nexus.api.resourcePacks.folderStatus().catch(() => null)
         : Promise.resolve(null)
     ]);
     current.resourcePacks.items = Array.isArray(items) ? items : [];
+    if (folderBinding) current.resourcePacks.folderBinding = folderBinding;
     if (hostStatus) current.hostStatus = hostStatus;
     if (Nexus.router.current === 'resourcepacks') refresh();
   }
@@ -891,6 +895,16 @@
     try {
       const result = await Nexus.api.resourcePacks.addFiles(fileList);
       current.resourcePacks.items = Array.isArray(result.items) ? result.items : [];
+      if (typeof Nexus.api.resourcePacks.folderStatus === 'function') {
+        current.resourcePacks.folderBinding = await Nexus.api.resourcePacks.folderStatus().catch(() => current.resourcePacks.folderBinding || null);
+      }
+      if (result.savedDir || result.savedMcDir) {
+        current.hostStatus = {
+          ...(current.hostStatus || {}),
+          resourcePacksDir: result.savedDir || (current.hostStatus && current.hostStatus.resourcePacksDir) || '',
+          resourcePacksMcDir: result.savedMcDir || (current.hostStatus && current.hostStatus.resourcePacksMcDir) || ''
+        };
+      }
       if (result.legacyHostSyncRequired) {
         current.hostStatus = {
           ...(current.hostStatus || {}),
@@ -903,12 +917,18 @@
         const incompat = Nexus.resourcePackInspector
           ? Nexus.resourcePackInspector.findIncompatibleEnabledPacks(current.resourcePacks.items, profile.gameVersion)
           : [];
-        if (result.legacyHostSyncRequired) {
+        if (result.legacyHostSyncRequired && !result.savedToDisk) {
           toast(t('rpack.warn.legacyHostSaved', { count: result.added }), 'warning');
+        } else if (result.browserOnly) {
+          toast(t('rpack.warn.browserOnlySaved', { count: result.added }), 'warning');
         } else if (incompat.length > 0) {
           toast(t('msg.rpacksAddedIncompat', { count: result.added, incompat: incompat.length, mc: profile.gameVersion }), 'error');
+        } else if (result.linkedFolderName) {
+          toast(t('rpack.msg.savedToLinkedDir', { count: result.added, folder: result.linkedFolderName }));
         } else if (result.normalizedCount > 0) {
           toast(t('msg.rpacksAddedNormalized', { count: result.added, normalized: result.normalizedCount }));
+        } else if (result.savedDir) {
+          toast(t('rpack.msg.savedToDiskDir', { count: result.added, dir: result.savedDir }));
         } else {
           toast(result.added === 1
             ? t('msg.rpacksAddedOk', { count: result.added })
@@ -1996,6 +2016,52 @@
         break;
       }
 
+      case 'rpacks-open-mc-folder': {
+        try {
+          const res = await Nexus.api.resourcePacks.openFolder('minecraft');
+          if (res && res.ok === false && res.error) toast(res.error, 'error');
+          else toast(t('msg.rpacksFolderOpened'));
+        } catch (error) {
+          toast(publicErrorMessage(error), 'error');
+        }
+        break;
+      }
+
+      case 'rpacks-link-folder': {
+        try {
+          if (!Nexus.api.resourcePacks || typeof Nexus.api.resourcePacks.linkFolder !== 'function') break;
+          const res = await Nexus.api.resourcePacks.linkFolder();
+          if (res && res.cancelled) break;
+          if (!res || !res.ok) {
+            toast((res && res.error) || t('msg.folderOpenFail'), 'error');
+            break;
+          }
+          if (typeof Nexus.api.resourcePacks.folderStatus === 'function') {
+            current.resourcePacks.folderBinding = await Nexus.api.resourcePacks.folderStatus().catch(() => null);
+          }
+          refresh();
+          toast(t('rpack.msg.folderLinkedOk', { folder: res.folderName || 'resourcepacks', count: res.syncedCount || 0 }));
+        } catch (error) {
+          toast(publicErrorMessage(error), 'error');
+        }
+        break;
+      }
+
+      case 'rpacks-unlink-folder': {
+        try {
+          if (!Nexus.api.resourcePacks || typeof Nexus.api.resourcePacks.unlinkFolder !== 'function') break;
+          await Nexus.api.resourcePacks.unlinkFolder();
+          if (typeof Nexus.api.resourcePacks.folderStatus === 'function') {
+            current.resourcePacks.folderBinding = await Nexus.api.resourcePacks.folderStatus().catch(() => null);
+          }
+          refresh();
+          toast(t('rpack.msg.folderUnlinked'));
+        } catch (error) {
+          toast(publicErrorMessage(error), 'error');
+        }
+        break;
+      }
+
       case 'rpacks-refresh': {
         try {
           await refreshResourcePacks();
@@ -2362,7 +2428,7 @@
     try {
       const [
         info, hostStatus, config, auth, sessionStatus, installStatus, launchStatus, loaderStatus,
-        installationStatus, logoInfo, customModList, resourcePackList
+        installationStatus, logoInfo, customModList, resourcePackList, resourcePackFolderBinding
       ] = await Promise.all([
         Nexus.api.getInfo(),
         Nexus.api.info && typeof Nexus.api.info.hostStatus === 'function'
@@ -2377,7 +2443,10 @@
         Nexus.api.installations.status(),
         Nexus.api.logo.get(),
         Nexus.api.mods.list().catch(() => []),
-        Nexus.api.resourcePacks ? Nexus.api.resourcePacks.list().catch(() => []) : Promise.resolve([])
+        Nexus.api.resourcePacks ? Nexus.api.resourcePacks.list().catch(() => []) : Promise.resolve([]),
+        Nexus.api.resourcePacks && typeof Nexus.api.resourcePacks.folderStatus === 'function'
+          ? Nexus.api.resourcePacks.folderStatus().catch(() => null)
+          : Promise.resolve(null)
       ]);
 
       if (Nexus.i18n && Nexus.i18n.hasChosenLang() && config && config.general) {
@@ -2483,6 +2552,7 @@
         },
         resourcePacks: {
           items: Array.isArray(resourcePackList) ? resourcePackList : [],
+          folderBinding: resourcePackFolderBinding || null,
           uploading: false
         },
         directLoader: {
