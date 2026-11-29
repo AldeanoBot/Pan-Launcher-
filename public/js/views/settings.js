@@ -83,30 +83,30 @@
           <article class="download-card download-card-primary">
             <div>
               <div class="download-card-head">
-                <strong>${escapeHtml(t('settings.dlWinExeTitle'))}</strong>
+                <strong>${escapeHtml(t('settings.dlWinZipTitle'))}</strong>
                 <span class="badge badge-release">${escapeHtml(t('settings.dlMainBadge'))}</span>
               </div>
-              <p>${t('settings.dlWinExeDesc')}</p>
+              <p>${t('settings.dlWinZipDesc')}</p>
             </div>
             <a class="btn btn-primary btn-sm"
-               href="/api/pc/download-app?os=windows&format=exe"
-               download="Pan-launcher-Setup.exe">
-              <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinExeBtn'))}
+               href="/api/pc/download-app?os=windows&format=zip"
+               download="Pan-launcher-Windows.zip">
+              <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinZipBtn'))}
             </a>
           </article>
 
           <article class="download-card">
             <div>
               <div class="download-card-head">
-                <strong>${escapeHtml(t('settings.dlWinZipTitle'))}</strong>
+                <strong>${escapeHtml(t('settings.dlWinExeTitle'))}</strong>
                 <span class="badge">${escapeHtml(t('settings.dlNoBlockBadge'))}</span>
               </div>
-              <p>${t('settings.dlWinZipDesc')}</p>
+              <p>${t('settings.dlWinExeDesc')}</p>
             </div>
             <a class="btn btn-outline-accent btn-sm"
-               href="/api/pc/download-app?os=windows&format=zip"
-               download="Pan-launcher-Windows.zip">
-              <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinZipBtn'))}
+               href="/api/pc/download-app?os=windows&format=exe"
+               download="Pan-launcher-Setup.exe">
+              <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinExeBtn'))}
             </a>
           </article>
 

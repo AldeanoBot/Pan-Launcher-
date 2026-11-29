@@ -78,8 +78,8 @@ export function InstallAppModal({
               disabled={dlState.status === 'downloading'}
               onClick={() =>
                 void downloadInstallerWithProgress(
-                  '/api/pc/download-app?os=windows',
-                  'Pan-launcher-Setup.exe',
+                  '/api/pc/download-app?os=windows&format=zip',
+                  'Pan-launcher-Windows.zip',
                   setDlState
                 )
               }
@@ -88,11 +88,11 @@ export function InstallAppModal({
               <div>
                 <div className="text-sm font-semibold text-[#05120C]">
                   {dlState.status === 'downloading'
-                    ? `Descargando instalador... ${dlState.percent}%`
-                    : 'Descargar Pan-launcher-Setup.exe'}
+                    ? `Descargando paquete... ${dlState.percent}%`
+                    : 'Descargar Pan-launcher-Windows.zip (Recomendado)'}
                 </div>
                 <div className="text-xs text-[#06291A] mt-0.5">
-                  Asistente paso a paso (sin Chrome) · Abre Minecraft Java real
+                  Extrae y abre Instalar-Guiado.cmd · Mods, Resource Packs y Java 25
                 </div>
               </div>
               <Download className="w-5 h-5 shrink-0 text-[#05120C]" aria-hidden="true" />
@@ -129,15 +129,15 @@ export function InstallAppModal({
                 type="button"
                 onClick={() =>
                   void downloadInstallerWithProgress(
-                    '/api/pc/download-app?os=windows&format=zip',
-                    'Pan-launcher-Windows.zip',
+                    '/api/pc/download-app?os=windows',
+                    'Pan-launcher-Setup.exe',
                     setDlState
                   )
                 }
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white underline underline-offset-4 cursor-pointer"
               >
                 <FolderArchive className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                Alternativa .zip sin .exe (Panda Dome)
+                Alternativa instalador (.exe)
               </button>
 
               <button
@@ -170,7 +170,7 @@ export function InstallAppModal({
             </div>
 
             <p className="text-[11px] text-zinc-400 leading-relaxed">
-              Si <strong className="text-zinc-200">Panda Dome</strong> o Windows bloquean el <code className="text-zinc-200">.exe</code>: baja la <strong className="text-emerald-300">Alternativa .zip sin .exe</strong>, extrae todo y abre <code className="text-zinc-200">Instalar-Guiado.cmd</code> (o añade exclusión en Panda Dome).
+              En Windows, extrae <strong className="text-emerald-300">Pan-launcher-Windows.zip</strong> (clic derecho → Extraer todo) y abre <code className="text-zinc-200">Instalar-Guiado.cmd</code>. Actualiza cualquier instalación anterior sin borrar tus mods ni mundos.
             </p>
 
             {isIOS && (

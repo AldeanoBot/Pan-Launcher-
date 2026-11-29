@@ -840,8 +840,14 @@
   async function refreshResourcePacks() {
     const current = state();
     if (!current || !Nexus.api.resourcePacks) return;
-    const items = await Nexus.api.resourcePacks.list();
+    const [items, hostStatus] = await Promise.all([
+      Nexus.api.resourcePacks.list(),
+      Nexus.api.info && typeof Nexus.api.info.hostStatus === 'function'
+        ? Nexus.api.info.hostStatus().catch(() => null)
+        : Promise.resolve(null)
+    ]);
     current.resourcePacks.items = Array.isArray(items) ? items : [];
+    if (hostStatus) current.hostStatus = hostStatus;
     if (Nexus.router.current === 'resourcepacks') refresh();
   }
 
@@ -885,12 +891,21 @@
     try {
       const result = await Nexus.api.resourcePacks.addFiles(fileList);
       current.resourcePacks.items = Array.isArray(result.items) ? result.items : [];
+      if (result.legacyHostSyncRequired) {
+        current.hostStatus = {
+          ...(current.hostStatus || {}),
+          canLaunchJava: true,
+          supportsResourcePacks: false
+        };
+      }
       if (result.added > 0) {
         const profile = resolveLaunchProfileForMods(current);
         const incompat = Nexus.resourcePackInspector
           ? Nexus.resourcePackInspector.findIncompatibleEnabledPacks(current.resourcePacks.items, profile.gameVersion)
           : [];
-        if (incompat.length > 0) {
+        if (result.legacyHostSyncRequired) {
+          toast(t('rpack.warn.legacyHostSaved', { count: result.added }), 'warning');
+        } else if (incompat.length > 0) {
           toast(t('msg.rpacksAddedIncompat', { count: result.added, incompat: incompat.length, mc: profile.gameVersion }), 'error');
         } else if (result.normalizedCount > 0) {
           toast(t('msg.rpacksAddedNormalized', { count: result.added, normalized: result.normalizedCount }));
@@ -2346,10 +2361,13 @@
 
     try {
       const [
-        info, config, auth, sessionStatus, installStatus, launchStatus, loaderStatus,
+        info, hostStatus, config, auth, sessionStatus, installStatus, launchStatus, loaderStatus,
         installationStatus, logoInfo, customModList, resourcePackList
       ] = await Promise.all([
         Nexus.api.getInfo(),
+        Nexus.api.info && typeof Nexus.api.info.hostStatus === 'function'
+          ? Nexus.api.info.hostStatus().catch(() => ({ canLaunchJava: false, service: 'web', supportsResourcePacks: true }))
+          : Promise.resolve({ canLaunchJava: false, service: 'web', supportsResourcePacks: true }),
         Nexus.api.getConfig(),
         Nexus.api.auth.status(),
         Nexus.api.session.status(),
@@ -2380,6 +2398,7 @@
 
       Nexus.state = {
         info,
+        hostStatus: hostStatus || { canLaunchJava: false, service: 'web', supportsResourcePacks: true },
         performance: info && info.performance ? info.performance : null,
         logo: logoInfo || null,
         config,

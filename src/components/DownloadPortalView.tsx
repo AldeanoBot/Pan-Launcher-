@@ -24,27 +24,27 @@ interface DownloadPortalViewProps {
 const INSTALL_STEPS = [
   {
     num: '01',
-    title: 'Descarga el instalador oficial',
+    title: 'Descarga el paquete completo (.zip)',
     detail:
-      'Pulsa «Descargar Pan-launcher-Setup.exe». Si prefieres evitar avisos de archivos .exe sin firma en Windows, descarga la alternativa Pan-launcher-Windows.zip.',
+      'Pulsa «Descargar Pan-launcher-Windows.zip» (recomendado: incluye soporte completo de Mods .jar, Resource Packs .zip y Java 25 sin bloqueos de antivirus).',
   },
   {
     num: '02',
-    title: 'Abre el instalador en tu PC',
+    title: 'Extrae el ZIP y abre Instalar-Guiado.cmd',
     detail:
-      'Haz doble clic en Pan-launcher-Setup.exe (SmartScreen: Más información → Ejecutar de todas formas). Si usas Panda Dome o aparece «no tiene acceso al dispositivo», descarga el ZIP sin .exe y abre Instalar-Guiado.cmd.',
+      'Haz clic derecho en Pan-launcher-Windows.zip → «Extraer todo…» y abre Instalar-Guiado.cmd (si ya tenías una versión anterior, actualiza encima conservando tus mods y mundos).',
   },
   {
     num: '03',
     title: 'Completa los 4 pasos del asistente',
     detail:
-      'El instalador te guiará paso a paso en su ventana: Bienvenida, opciones de acceso directo en Escritorio/Menú Inicio, instalación instantánea y cierre.',
+      'El instalador te guiará paso a paso en su ventana: Bienvenida, accesos directos en Escritorio/Menú Inicio, instalación instantánea y apertura.',
   },
   {
     num: '04',
-    title: 'Pulsa Jugar ahora dentro de la app',
+    title: 'Pulsa JUGAR dentro de la app',
     detail:
-      'Abre Pan-launcher desde tu Escritorio (sin pestañas de Chrome) y pulsa Jugar ahora para descargar Java y abrir Minecraft Java real.',
+      'Abre Pan-launcher desde tu Escritorio y pulsa JUGAR para descargar Java y abrir Minecraft Java real con tus mods y resource packs.',
   },
 ];
 
@@ -104,11 +104,11 @@ export function DownloadPortalView({ onOpenWebClient }: DownloadPortalViewProps)
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
-            onClick={() => void startDownload('/api/pc/download-app?os=windows', 'Pan-launcher-Setup.exe')}
+            onClick={() => void startDownload('/api/pc/download-app?os=windows&format=zip', 'Pan-launcher-Windows.zip')}
             disabled={dlState.status === 'downloading'}
             className="px-4 py-2 rounded-lg text-sm font-semibold text-[#05120C] bg-emerald-500 hover:bg-emerald-400 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
           >
-            Descargar .exe
+            Descargar Windows (.zip)
           </button>
         </div>
       </header>
@@ -175,14 +175,16 @@ export function DownloadPortalView({ onOpenWebClient }: DownloadPortalViewProps)
                 <button
                   type="button"
                   disabled={dlState.status === 'downloading'}
-                  onClick={() => void startDownload('/api/pc/download-app?os=windows', 'Pan-launcher-Setup.exe')}
+                  onClick={() =>
+                    void startDownload('/api/pc/download-app?os=windows&format=zip', 'Pan-launcher-Windows.zip')
+                  }
                   className="h-12 px-6 rounded-xl text-sm font-semibold text-[#05120C] bg-emerald-500 hover:bg-emerald-400 inline-flex items-center justify-center gap-2.5 transition-colors whitespace-nowrap disabled:opacity-70 cursor-pointer"
                 >
                   <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
                     {dlState.status === 'downloading'
                       ? `Descargando... ${dlState.percent}%`
-                      : 'Descargar Pan-launcher-Setup.exe'}
+                      : 'Descargar Pan-launcher-Windows.zip'}
                   </span>
                 </button>
 
@@ -261,14 +263,14 @@ export function DownloadPortalView({ onOpenWebClient }: DownloadPortalViewProps)
                   type="button"
                   onClick={() =>
                     void startDownload(
-                      '/api/pc/download-app?os=windows&format=zip',
-                      'Pan-launcher-Windows.zip'
+                      '/api/pc/download-app?os=windows',
+                      'Pan-launcher-Setup.exe'
                     )
                   }
                   className="inline-flex items-center gap-1.5 text-left text-zinc-200 hover:text-emerald-300 underline underline-offset-4 cursor-pointer"
                 >
                   <FolderArchive className="w-3.5 h-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
-                  Alternativa ZIP sin .exe (Panda Dome / Antivirus)
+                  Alternativa instalador directo (.exe)
                 </button>
 
                 <button
@@ -366,21 +368,21 @@ export function DownloadPortalView({ onOpenWebClient }: DownloadPortalViewProps)
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
-                onClick={() => void startDownload('/api/pc/download-app?os=windows', 'Pan-launcher-Setup.exe')}
-                className="h-11 px-4 rounded-xl text-sm font-semibold text-[#05120C] bg-emerald-500 hover:bg-emerald-400 inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                Descargar .exe
-              </button>
-              <button
-                type="button"
                 onClick={() =>
                   void startDownload('/api/pc/download-app?os=windows&format=zip', 'Pan-launcher-Windows.zip')
                 }
+                className="h-11 px-4 rounded-xl text-sm font-semibold text-[#05120C] bg-emerald-500 hover:bg-emerald-400 inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <FolderArchive className="w-4 h-4" aria-hidden="true" />
+                Descargar .zip (Recomendado)
+              </button>
+              <button
+                type="button"
+                onClick={() => void startDownload('/api/pc/download-app?os=windows', 'Pan-launcher-Setup.exe')}
                 className="h-11 px-4 rounded-xl text-sm font-medium text-zinc-100 bg-[#181E27] hover:bg-[#222A35] border border-[#2B3544] inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <FolderArchive className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-                Descargar .zip
+                <Play className="w-4 h-4 fill-current text-emerald-400" aria-hidden="true" />
+                Alternativa .exe
               </button>
             </div>
           </div>

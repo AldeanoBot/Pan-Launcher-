@@ -6,6 +6,7 @@ import {
   buildUnixLocalServerPy,
   buildUnixSelfContainedSh,
   buildWindowsExe,
+  buildWindowsGuidedGuiPs1,
   buildWindowsSelfContainedBat,
 } from './pcPackager';
 import { execFileSync } from 'node:child_process';
@@ -68,7 +69,7 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.equal(b64Matches.length, 3, 'run.ps1 must embed server.ps1, launch.ps1, and PanLauncherApp.cs');
 
   const serverPs1 = Buffer.from(b64Matches[0][1], 'base64').toString('utf8');
-  assert.match(serverPs1, /canLaunchJava":true/);
+  assert.match(serverPs1, /canLaunchJava":true,"resourcePacks":true/);
   assert.match(serverPs1, /api\/local\/launch/);
   assert.match(serverPs1, /api\/local\/stop/);
   assert.match(serverPs1, /api\/local\/status/);
@@ -95,6 +96,13 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(serverPs1, /Start-LaunchWorker/);
   assert.match(serverPs1, /KeepAlive = \$false/);
   assert.match(serverPs1, /try \{ \$res\.StatusCode = 500 \} catch \{\}/);
+
+  const guidedPs1 = buildWindowsGuidedGuiPs1('2.0.1');
+  assert.match(guidedPs1, /api\/local\/shutdown/);
+  assert.match(guidedPs1, /Get-Process -Name "Pan-launcher"/);
+  assert.match(guidedPs1, /\$legacyExe = Join-Path \$baseDir "Pan-launcher\.exe"/);
+  assert.match(guidedPs1, /\$oldAppDir = Join-Path \$baseDir "app"/);
+  assert.match(guidedPs1, /WinHttp\.WinHttpRequest\.5\.1/);
 
   const launchPs1 = Buffer.from(b64Matches[1][1], 'base64').toString('utf8');
   assert.match(launchPs1, /piston-meta\.mojang\.com\/mc\/game\/version_manifest_v2\.json/);
@@ -157,7 +165,7 @@ test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepac
   assert.ok(sh.includes(fakeZipB64));
 
   const serverPy = buildUnixLocalServerPy();
-  assert.match(serverPy, /"canLaunchJava": True/);
+  assert.match(serverPy, /"canLaunchJava": True, "resourcePacks": True/);
   assert.match(serverPy, /api\/local\/launch/);
   assert.match(serverPy, /api\/local\/stop/);
   assert.match(serverPy, /api\/local\/hide-ui/);

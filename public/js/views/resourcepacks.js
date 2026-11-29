@@ -179,6 +179,19 @@
           </button>
         </section>
 
+        ${(state.hostStatus && state.hostStatus.canLaunchJava && state.hostStatus.supportsResourcePacks === false) ? `
+          <div class="catalog-warning mods-compat-banner rpacks-legacy-banner" role="status">
+            <div class="mods-compat-banner-text">
+              <strong>${escapeHtml(t('rpack.legacyBannerTitle'))}</strong>
+              <span>${escapeHtml(t('rpack.legacyBannerSub'))}</span>
+            </div>
+            <a class="btn btn-sm btn-primary"
+               href="/api/pc/download-app?os=windows&format=zip"
+               download="Pan-launcher-Windows.zip">
+              <span data-icon="download"></span> ${escapeHtml(t('rpack.legacyBannerBtn'))}
+            </a>
+          </div>` : ''}
+
         ${incompatibleEnabled.length ? `
           <div class="catalog-warning mods-compat-banner" role="alert">
             <div class="mods-compat-banner-text">

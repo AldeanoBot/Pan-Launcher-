@@ -464,17 +464,32 @@
 
   let localHostHealthCache = null;
 
-  async function checkLocalHostHealth() {
-    if (localHostHealthCache) return localHostHealthCache;
+  async function checkLocalHostHealth(force) {
+    if (localHostHealthCache && !force) return localHostHealthCache;
     try {
       const resp = await fetch('/api/health', { cache: 'no-store' });
       const ct = resp.headers.get('content-type') || '';
       if (resp.ok && ct.includes('application/json')) {
         const data = await resp.json();
         if (data && data.ok) {
+          const canLaunchJava = Boolean(data.canLaunchJava);
+          let supportsResourcePacks = !canLaunchJava || Boolean(data.resourcePacks);
+          if (canLaunchJava && !supportsResourcePacks) {
+            try {
+              const rpResp = await fetch('/api/local/resourcepacks', { cache: 'no-store' });
+              const rpCt = rpResp.headers.get('content-type') || '';
+              if (rpResp.ok && rpCt.includes('application/json')) {
+                const rpData = await rpResp.json().catch(() => null);
+                supportsResourcePacks = Boolean(rpData && rpData.ok);
+              }
+            } catch {
+              supportsResourcePacks = false;
+            }
+          }
           localHostHealthCache = {
-            canLaunchJava: Boolean(data.canLaunchJava),
-            service: data.service || 'local'
+            canLaunchJava,
+            service: data.service || 'local',
+            supportsResourcePacks
           };
           return localHostHealthCache;
         }
@@ -482,7 +497,7 @@
     } catch {
       // Ignore network errors
     }
-    return { canLaunchJava: false, service: 'web' };
+    return { canLaunchJava: false, service: 'web', supportsResourcePacks: true };
   }
 
   async function apiFetchJson(url) {
@@ -767,7 +782,8 @@
         electron: 'web',
         node: 'web',
         performance: computePerformanceOverview()
-      })
+      }),
+      hostStatus: async (force) => checkLocalHostHealth(Boolean(force))
     }),
     logo: Object.freeze({
       get: async () => ({
@@ -1923,7 +1939,7 @@
     resourcePacks: Object.freeze({
       list: async () => {
         const health = await checkLocalHostHealth();
-        if (health.canLaunchJava) {
+        if (health.canLaunchJava && health.supportsResourcePacks) {
           try {
             const resp = await apiFetchJson('/api/local/resourcepacks');
             const diskFiles = Array.isArray(resp.files) ? resp.files : [];
@@ -2068,6 +2084,7 @@
         let added = 0;
         let skipped = 0;
         let normalizedCount = 0;
+        let legacyHostSyncRequired = Boolean(health.canLaunchJava && !health.supportsResourcePacks);
         const errors = [];
 
         for (const file of files) {
@@ -2105,23 +2122,29 @@
             }
           }
 
-          const filename = inspector ? inspector.sanitizeResourcePackFilename(rawName) : rawName.replace(/[^A-Za-z0-9._+-]/g, '_');
+          const filename = inspector ? inspector.sanitizeResourcePackFilename(rawName) : rawName.replace(/[^A-Za-z0-9._+\-() ]/g, '_');
           const meta = inspector
             ? await inspector.inspectResourcePackBuffer(finalBuf, filename, { normalized: wasNormalized })
             : { name: filename.replace(/\.zip$/i, ''), description: '', packFormat: null, minFormat: null, maxFormat: null, mcVersionRangeLabel: '—', hasMcmeta: false, iconDataUrl: '', normalized: wasNormalized, isShaderPack: false };
 
           let savedFilename = filename;
-          if (health.canLaunchJava) {
+          if (health.canLaunchJava && health.supportsResourcePacks) {
             const upResp = await fetch(`/api/local/resourcepacks/upload?filename=${encodeURIComponent(filename)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/octet-stream' },
               body: finalBuf
             });
-            const upJson = await upResp.json().catch(() => ({}));
-            if (!upResp.ok || !upJson.ok) {
-              throw new Error(upJson.error || tr('rpack.err.saveFailed', { name: filename }, `No se pudo guardar ${filename} en la carpeta local.`));
+            const upCt = upResp.headers.get('content-type') || '';
+            if (upResp.status === 404 || !upCt.includes('application/json')) {
+              legacyHostSyncRequired = true;
+              if (localHostHealthCache) localHostHealthCache.supportsResourcePacks = false;
+            } else {
+              const upJson = await upResp.json().catch(() => ({}));
+              if (!upResp.ok || !upJson.ok) {
+                throw new Error(upJson.error || tr('rpack.err.saveFailed', { name: filename }, `No se pudo guardar ${filename} en la carpeta local.`));
+              }
+              if (upJson.filename) savedFilename = String(upJson.filename);
             }
-            if (upJson.filename) savedFilename = String(upJson.filename);
           }
 
           const existingIdx = store.resourcePacks.findIndex((p) => p.filename === savedFilename);
@@ -2152,7 +2175,7 @@
           added += 1;
         }
         saveStore();
-        return { added, skipped, normalizedCount, errors, items: clone(store.resourcePacks) };
+        return { added, skipped, normalizedCount, legacyHostSyncRequired, errors, items: clone(store.resourcePacks) };
       },
       toggle: async (id, enabled) => {
         const target = store.resourcePacks.find((p) => p.id === id);
@@ -2181,7 +2204,7 @@
         saveStore();
         await rpackStoreDelete(id);
         const health = await checkLocalHostHealth();
-        if (health.canLaunchJava && removed && removed.filename) {
+        if (health.canLaunchJava && health.supportsResourcePacks && removed && removed.filename) {
           try {
             await fetch('/api/local/resourcepacks/delete', {
               method: 'POST',
@@ -2218,7 +2241,21 @@
             error: tr('rpack.err.openFolderWeb', null, 'En la vista previa web no existe carpeta local; arrastra tus .zip directamente a esta pantalla.')
           };
         }
+        if (!health.supportsResourcePacks) {
+          return {
+            ok: false,
+            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no soporta Resource Packs locales. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd para actualizar.')
+          };
+        }
         const resp = await fetch('/api/local/resourcepacks/open-folder', { method: 'POST' });
+        const ct = resp.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) {
+          if (localHostHealthCache) localHostHealthCache.supportsResourcePacks = false;
+          return {
+            ok: false,
+            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no soporta Resource Packs locales. Descarga Pan-launcher-Windows.zip y abre Instalar-Guiado.cmd para actualizar.')
+          };
+        }
         return resp.json().catch(() => ({ ok: true }));
       }
     })

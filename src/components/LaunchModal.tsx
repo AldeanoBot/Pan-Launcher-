@@ -363,7 +363,7 @@ export function LaunchModal({
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-zinc-300 leading-relaxed">
-              Para jugar a <strong className="text-white">Minecraft Java real</strong> sin Chrome, descarga e instala <code className="text-emerald-300 whitespace-nowrap">Pan-launcher-Setup.exe</code>. El asistente te indicará los 4 pasos en pantalla y creará el acceso directo en tu Escritorio.
+              Para jugar a <strong className="text-white">Minecraft Java real</strong> sin Chrome, descarga <code className="text-emerald-300 whitespace-nowrap">Pan-launcher-Windows.zip</code>, extráelo y abre <code className="text-emerald-300">Instalar-Guiado.cmd</code>. Incluye soporte completo para Mods, Resource Packs (.zip) y Java 25.
             </p>
 
             <button
@@ -371,8 +371,8 @@ export function LaunchModal({
               disabled={dlState.status === 'downloading'}
               onClick={() =>
                 void downloadInstallerWithProgress(
-                  '/api/pc/download-app?os=windows',
-                  'Pan-launcher-Setup.exe',
+                  '/api/pc/download-app?os=windows&format=zip',
+                  'Pan-launcher-Windows.zip',
                   setDlState
                 )
               }
@@ -382,11 +382,11 @@ export function LaunchModal({
                 <div className="text-sm font-semibold text-[#05120C] flex items-center gap-2">
                   <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                   {dlState.status === 'downloading'
-                    ? `Descargando instalador... ${dlState.percent}%`
-                    : 'Descargar Pan-launcher-Setup.exe'}
+                    ? `Descargando paquete... ${dlState.percent}%`
+                    : 'Descargar Pan-launcher-Windows.zip (Recomendado)'}
                 </div>
                 <div className="text-xs text-[#06291A] mt-0.5">
-                  Asistente guiado (4 pasos) · Abre en ventana propia sin Chrome
+                  Asistente guiado (4 pasos) · Abre en ventana propia sin bloqueos
                 </div>
               </div>
               <Download className="w-5 h-5 shrink-0 text-[#05120C]" aria-hidden="true" />
@@ -423,19 +423,19 @@ export function LaunchModal({
                   type="button"
                   onClick={() =>
                     void downloadInstallerWithProgress(
-                      '/api/pc/download-app?os=windows&format=zip',
-                      'Pan-launcher-Windows.zip',
+                      '/api/pc/download-app?os=windows',
+                      'Pan-launcher-Setup.exe',
                       setDlState
                     )
                   }
                   className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-white underline underline-offset-4 cursor-pointer"
                 >
                   <FolderArchive className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                  Alternativa .zip (sin bloqueo)
+                  Alternativa (.exe)
                 </button>
               </div>
               <span className="text-zinc-500">
-                ¿Error de acceso? Usa el .zip → Instalar-Guiado.cmd
+                Extrae el .zip y abre Instalar-Guiado.cmd
               </span>
             </div>
 

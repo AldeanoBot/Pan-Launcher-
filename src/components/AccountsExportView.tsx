@@ -232,21 +232,21 @@ export function AccountsExportView({
             disabled={dlState.status === 'downloading'}
             onClick={() =>
               void downloadInstallerWithProgress(
-                '/api/pc/download-app?os=windows',
-                'Pan-launcher-Setup.exe',
+                '/api/pc/download-app?os=windows&format=zip',
+                'Pan-launcher-Windows.zip',
                 setDlState
               )
             }
-            className="p-4 rounded-lg bg-[#0E1116] hover:bg-[#171D26] border border-[#242C38] flex items-center justify-between gap-3 text-left transition-colors disabled:opacity-70 cursor-pointer"
+            className="p-4 rounded-lg bg-[#0E1116] hover:bg-[#171D26] border border-emerald-500/45 flex items-center justify-between gap-3 text-left transition-colors disabled:opacity-70 cursor-pointer"
           >
             <div>
               <div className="text-sm font-semibold text-white font-mono">
-                {dlState.status === 'downloading' && dlState.filename === 'Pan-launcher-Setup.exe'
+                {dlState.status === 'downloading' && dlState.filename === 'Pan-launcher-Windows.zip'
                   ? `Descargando... ${dlState.percent}%`
-                  : 'Pan-launcher-Setup.exe'}
+                  : 'Pan-launcher-Windows.zip (Recomendado)'}
               </div>
               <div className="text-xs text-zinc-400 mt-0.5">
-                Instalador gráfico 4 pasos para Windows 10/11 (sin Chrome)
+                Extrae y abre Instalar-Guiado.cmd · Mods, Resource Packs (.zip) y Java 25
               </div>
             </div>
             <Download className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
@@ -292,7 +292,7 @@ export function AccountsExportView({
         )}
 
         <p className="text-xs text-zinc-400">
-          ¿Tu navegador bloquea archivos .exe? Usa la <button type="button" onClick={() => void downloadInstallerWithProgress('/api/pc/download-app?os=windows&format=zip', 'Pan-launcher-Installer-Windows.zip', setDlState)} className="text-emerald-300 underline underline-offset-4 cursor-pointer">alternativa en .zip</button> o abre la <a href="/descargar" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4">web oficial de descarga</a>.
+          ¿Prefieres el instalador directo <code className="text-zinc-300">.exe</code>? Descarga <button type="button" onClick={() => void downloadInstallerWithProgress('/api/pc/download-app?os=windows', 'Pan-launcher-Setup.exe', setDlState)} className="text-emerald-300 underline underline-offset-4 cursor-pointer">Pan-launcher-Setup.exe</button> o abre la <a href="/descargar" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4">web oficial de descarga</a>.
         </p>
       </section>
 

@@ -23,7 +23,11 @@
     if (!clean) clean = 'resourcepack.zip';
     if (!clean.toLowerCase().endsWith('.zip')) clean += '.zip';
     if (clean.includes('..')) clean = clean.replace(/\.\.+/g, '.');
-    return clean.slice(0, 140);
+    if (clean.length > 140) {
+      const stem = clean.replace(/\.zip$/i, '').slice(0, 136);
+      clean = `${stem || 'resourcepack'}.zip`;
+    }
+    return clean;
   }
 
   function stripMcFormatting(raw) {
@@ -131,6 +135,7 @@
         normalized: Boolean(extra && extra.normalized),
         nestedRoot: (extra && extra.nestedRoot) || null,
         isShaderPack: Boolean(extra && extra.isShaderPack),
+        hasZipHeader: Boolean(extra && extra.hasZipHeader),
         source: 'filename'
       };
     }
@@ -175,6 +180,7 @@
       normalized: Boolean(extra && extra.normalized),
       nestedRoot: (extra && extra.nestedRoot) || null,
       isShaderPack: false,
+      hasZipHeader: Boolean(extra && extra.hasZipHeader),
       source: 'mcmeta'
     };
   }
@@ -619,8 +625,11 @@
 
   async function readZipEntries(buffer) {
     const out = { mcmeta: null, iconDataUrl: '', hasZipHeader: false, nestedRoot: null, isShaderPack: false };
+    const bytes = new Uint8Array(buffer || 0);
+    const hasPkHeader = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b &&
+      ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06));
     const parsed = parseCentralDirectory(buffer);
-    out.hasZipHeader = parsed.validZip;
+    out.hasZipHeader = Boolean(parsed.validZip || hasPkHeader);
     if (!parsed.validZip || parsed.zip64) return out;
 
     const layout = detectZipLayout(parsed.entries);
@@ -658,7 +667,8 @@
     return extractMcmetaInfo(entries.mcmeta, filename, entries.iconDataUrl, {
       normalized: Boolean(extra && extra.normalized),
       nestedRoot: entries.nestedRoot,
-      isShaderPack: entries.isShaderPack
+      isShaderPack: entries.isShaderPack,
+      hasZipHeader: entries.hasZipHeader
     });
   }
 

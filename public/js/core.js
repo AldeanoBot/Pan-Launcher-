@@ -141,8 +141,8 @@
     while (root.children.length >= 4) {
       root.removeChild(root.firstChild);
     }
-    const kind = type === 'error' ? 'error' : 'info';
-    const iconName = kind === 'error' ? 'alert' : 'check';
+    const kind = type === 'error' ? 'error' : type === 'warning' ? 'warning' : 'info';
+    const iconName = (kind === 'error' || kind === 'warning') ? 'alert' : 'check';
     const item = document.createElement('div');
     item.className = `toast toast-${kind}`;
     item.innerHTML = `<span data-icon="${iconName}"></span><span>${escapeHtml(message)}</span>`;
@@ -150,7 +150,7 @@
     root.appendChild(item);
     window.setTimeout(() => {
       item.remove();
-    }, 3600);
+    }, kind === 'warning' ? 5200 : 3600);
   }
 
   function confirmModal(options) {

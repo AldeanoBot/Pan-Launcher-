@@ -39,7 +39,10 @@
     resetConfig: () => (bridge ? bridge.config.reset() : unavailable()),
     listVersions: (options) => (bridge ? bridge.versions.list(options).then(normalizeVersionList) : unavailable()),
     info: Object.freeze({
-      get: () => (bridge ? bridge.info.get() : unavailable())
+      get: () => (bridge ? bridge.info.get() : unavailable()),
+      hostStatus: () => (bridge && bridge.info && typeof bridge.info.hostStatus === 'function'
+        ? bridge.info.hostStatus()
+        : Promise.resolve({ canLaunchJava: false, service: 'web', supportsResourcePacks: true }))
     }),
     logo: Object.freeze({
       get: () => (bridge ? bridge.logo.get() : unavailable())

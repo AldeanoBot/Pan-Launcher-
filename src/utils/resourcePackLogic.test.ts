@@ -77,6 +77,7 @@ test('resourcePackLogic sanitizes filenames against traversal and ADS characters
   assert.equal(sanitizeResourcePackFilename('../../evil:pack.zip'), 'evil_pack.zip');
   assert.equal(sanitizeResourcePackFilename('...hidden'), 'hidden.zip');
   assert.equal(sanitizeResourcePackFilename('PvP 16x Blue.zip'), 'PvP 16x Blue.zip');
+  assert.equal(sanitizeResourcePackFilename('PvP For Cuties v1.6.3.zip'), 'PvP For Cuties v1.6.3.zip');
   assert.equal(sanitizeResourcePackFilename('C:\\Temp\\Bad\\Pack'), 'Pack.zip');
 });
 
@@ -227,6 +228,12 @@ test('public/js/resourcepack-inspector.js normalizes nested zips, detects shader
 
   assert.equal(typeof inspector.findIncompatibleEnabledPacks, 'function');
   assert.equal(inspector.sanitizePackFilename('PvP 16x Blue.zip'), 'PvP 16x Blue.zip');
+  assert.equal(inspector.sanitizePackFilename('PvP For Cuties v1.6.3.zip'), 'PvP For Cuties v1.6.3.zip');
+  const longSanitized = inspector.sanitizePackFilename(`${'VeryLongPackName_'.repeat(12)}v1.6.3.zip`);
+  assert.ok(longSanitized.endsWith('.zip'), 'Long sanitized filenames must keep .zip extension');
+  assert.ok(longSanitized.length <= 140, 'Sanitized filename must respect max length 140');
+  const pkFallback = await inspector.inspectResourcePackBuffer(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]).buffer, 'Zip64Fallback.zip');
+  assert.equal(pkFallback.hasZipHeader, true, 'Valid PK signature must retain hasZipHeader=true');
   const bomPack = inspector.extractMcmetaInfo(
     '\uFEFF{"pack":{"pack_format":"46","description":"§bBlue Sky",}}',
     'PvP 16x Blue.zip'
