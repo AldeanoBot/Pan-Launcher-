@@ -79,7 +79,9 @@
   Nexus.views.versionGrid = function (state) {
     const ui = state.ui || { limit: 48 };
     const installedSet = new Set(state.installed || []);
-    const selectedId = state.config && state.config.launch ? state.config.launch.versionId : '';
+    const rawSelectedId = state.config && state.config.launch ? state.config.launch.versionId : '';
+    const parseParts = Nexus.utils && Nexus.utils.parseVersionIdParts;
+    const selectedId = (parseParts ? parseParts(rawSelectedId).mcVersion : rawSelectedId) || rawSelectedId;
     const activeInstall = state.install && state.install.active;
     const all = filteredVersions(state);
     const limit = ui.limit || 48;

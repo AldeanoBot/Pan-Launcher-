@@ -2099,7 +2099,9 @@ static int apply_loader_json_libs(
         }
       }
       const char* base_url = pan_json_str(pan_json_get(lib, "url"), "");
-      download_maven_lib(hSession, lname, base_url, libs_dir, cp_map, err_buf, err_cap);
+      if (!download_maven_lib(hSession, lname, base_url, libs_dir, cp_map, err_buf, err_cap)) {
+        return 0;
+      }
     }
   }
 
@@ -3707,20 +3709,25 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
     PanJsonValue* arr = http_get_json(hSession, url, tmp_err, sizeof(tmp_err));
     if (arr && arr->type == PAN_JSON_ARRAY) {
       ok = 1;
-      for (size_t i = 0; i < arr->u.arr.count && count < 60 && pos + 256 < out_cap; i++) {
-        const PanJsonValue* lnode = pan_json_get(arr->u.arr.items[i], "loader");
-        const char* ver = pan_json_str(pan_json_get(lnode, "version"), "");
-        if (!ver[0]) continue;
-        int stable = (strcmp(low, "fabric") == 0)
-            ? pan_json_bool(pan_json_get(lnode, "stable"), 0)
-            : (!strstr(ver, "-beta") && !strstr(ver, "-alpha"));
-        char ev[128];
-        sanitize_json_str(ver, ev, sizeof(ev));
-        pos += (size_t)_snprintf(
-            out_buf + pos, out_cap - pos,
-            "%s{\"id\":\"%s\",\"label\":\"%s\",\"stable\":%s}",
-            count > 0 ? "," : "", ev, ev, stable ? "true" : "false");
-        count++;
+      int want_stable_pass = (strcmp(low, "fabric") == 0) ? 1 : 0;
+      int passes = want_stable_pass ? 2 : 1;
+      for (int pass = 0; pass < passes; pass++) {
+        for (size_t i = 0; i < arr->u.arr.count && count < 60 && pos + 256 < out_cap; i++) {
+          const PanJsonValue* lnode = pan_json_get(arr->u.arr.items[i], "loader");
+          const char* ver = pan_json_str(pan_json_get(lnode, "version"), "");
+          if (!ver[0]) continue;
+          int stable = (strcmp(low, "fabric") == 0)
+              ? pan_json_bool(pan_json_get(lnode, "stable"), 0)
+              : (!strstr(ver, "-beta") && !strstr(ver, "-alpha"));
+          if (want_stable_pass && ((pass == 0 && !stable) || (pass == 1 && stable))) continue;
+          char ev[128];
+          sanitize_json_str(ver, ev, sizeof(ev));
+          pos += (size_t)_snprintf(
+              out_buf + pos, out_cap - pos,
+              "%s{\"id\":\"%s\",\"label\":\"%s\",\"stable\":%s}",
+              count > 0 ? "," : "", ev, ev, stable ? "true" : "false");
+          count++;
+        }
       }
     }
     pan_json_free(arr);

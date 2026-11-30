@@ -115,14 +115,15 @@
       };
     }
     const rawVer = String(launchCfg.versionId || '1.21.4');
-    const match = rawVer.match(/^(fabric|forge|neoforge|quilt)-(.+)-([^-]+)$/i);
-    if (match) {
+    const parseParts = Nexus.utils && Nexus.utils.parseVersionIdParts;
+    const parsed = parseParts ? parseParts(rawVer) : null;
+    if (parsed && parsed.isComposite) {
       return {
         isInstallation: false,
         installationName: null,
-        gameVersion: match[3],
-        loader: match[1].toLowerCase(),
-        loaderVersion: match[2]
+        gameVersion: parsed.mcVersion,
+        loader: parsed.loader,
+        loaderVersion: launchCfg.loaderVersion || parsed.loaderVersion
       };
     }
     return {
@@ -137,7 +138,7 @@
   Nexus.views.loaderSwitcherBar = function (state, compact) {
     const profile = resolveActiveLaunchProfile(state);
     const dl = state.directLoader || { state: 'idle', items: [], error: '' };
-    const selectedBuild = (state.config && state.config.launch && state.config.launch.loaderVersion) || '';
+    const selectedBuild = profile.loaderVersion || (state.config && state.config.launch && state.config.launch.loaderVersion) || '';
     const items = Array.isArray(dl.items) ? dl.items.slice(0, 40) : [];
     const loaderName = loaderLabelFor(profile.loader);
 
@@ -338,9 +339,10 @@
 
   Nexus.views.home = function (state) {
     const config = state.config;
-    const selected = state.versions.find((item) => item.id === config.launch.versionId) || state.versions[0];
-    const version = selected ? selected.id : (config.launch.versionId || '—');
     const activeProfile = resolveActiveLaunchProfile(state);
+    const targetVer = activeProfile.gameVersion || config.launch.versionId;
+    const selected = state.versions.find((item) => item.id === targetVer) || state.versions[0];
+    const version = selected ? selected.id : (targetVer || '—');
     const loaderTag = loaderLabelFor(activeProfile.loader);
     const ram = formatRam(config.launch.ramMb);
     const auth = state.auth || {};
@@ -350,7 +352,8 @@
     const account = profile
       ? `${profile.name} · ${mode}`
       : auth.canRestore ? `${t('shell.savedSession')} · ${mode}` : `${t('home.noPlayer')} · ${mode}`;
-    const installed = (state.installed || []).includes(version);
+    const installedList = state.installed || [];
+    const installed = installedList.includes(version) || installedList.includes(config.launch.versionId);
     const versionLabel = installed ? t('home.statVersionReady') : t('home.statVersionSelected');
     const launch = state.launch || {};
     const preflight = launch.preflight || {};

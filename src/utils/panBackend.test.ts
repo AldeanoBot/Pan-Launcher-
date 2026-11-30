@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import {
   generateDefaultPngSkin,
   mapFabricLoaderItems,
@@ -85,6 +88,8 @@ test('parseMavenVersions and loader mappers filter compatible builds including Q
 test('requiredJavaForVersion, normalizeLoaderId, and parseProfileVersionId handle all versions and loaders', () => {
   assert.equal(requiredJavaForVersion('26.3'), 25);
   assert.equal(requiredJavaForVersion('26.2'), 25);
+  assert.equal(requiredJavaForVersion('fabric-0.20.1-26.2'), 25);
+  assert.equal(requiredJavaForVersion('fabric-loader-0.20.1-26.2'), 25);
   assert.equal(requiredJavaForVersion('1.21.4'), 21);
   assert.equal(requiredJavaForVersion('1.20.5'), 21);
   assert.equal(requiredJavaForVersion('1.20.4'), 17);
@@ -102,6 +107,11 @@ test('requiredJavaForVersion, normalizeLoaderId, and parseProfileVersionId handl
     loader: 'fabric',
     loaderVersion: '0.20.1',
   });
+  assert.deepEqual(parseProfileVersionId('fabric-loader-0.20.1-26.2'), {
+    mcVersion: '26.2',
+    loader: 'fabric',
+    loaderVersion: '0.20.1',
+  });
   assert.deepEqual(parseProfileVersionId('forge-66.1.9-26.3'), {
     mcVersion: '26.3',
     loader: 'forge',
@@ -112,6 +122,38 @@ test('requiredJavaForVersion, normalizeLoaderId, and parseProfileVersionId handl
     loader: 'vanilla',
     loaderVersion: null,
   });
+});
+
+test('public/js/core.js parseVersionIdParts and requiredJavaForVersion handle composite 26.2 Fabric IDs', () => {
+  const coreCode = fs.readFileSync(path.resolve('public/js/core.js'), 'utf8');
+  const sandbox: any = {
+    window: {},
+    document: {},
+    requestAnimationFrame: (cb: () => void) => cb(),
+  };
+  vm.runInNewContext(coreCode, sandbox);
+  const { parseVersionIdParts, requiredJavaForVersion: coreJavaFor } = sandbox.window.Nexus.utils;
+
+  assert.deepEqual(JSON.parse(JSON.stringify(parseVersionIdParts('fabric-0.20.1-26.2'))), {
+    raw: 'fabric-0.20.1-26.2',
+    mcVersion: '26.2',
+    loader: 'fabric',
+    loaderVersion: '0.20.1',
+    isComposite: true,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(parseVersionIdParts('fabric-loader-0.20.1-26.2'))), {
+    raw: 'fabric-loader-0.20.1-26.2',
+    mcVersion: '26.2',
+    loader: 'fabric',
+    loaderVersion: '0.20.1',
+    isComposite: true,
+  });
+  assert.equal(coreJavaFor('26.2'), 25);
+  assert.equal(coreJavaFor('fabric-0.20.1-26.2'), 25);
+  assert.equal(coreJavaFor('fabric-loader-0.20.1-26.2'), 25);
+  assert.equal(coreJavaFor('1.21.4'), 21);
+  assert.equal(coreJavaFor('1.20.4'), 17);
+  assert.equal(coreJavaFor('1.16.5'), 8);
 });
 
 test('generateDefaultPngSkin emits valid 64x64 RGBA PNG payloads for Steve and Alex', () => {

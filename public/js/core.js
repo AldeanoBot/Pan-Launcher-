@@ -53,8 +53,26 @@
     return d.toLocaleDateString(locale, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
+  function parseVersionIdParts(rawId) {
+    const raw = String(rawId || '').trim();
+    if (!raw) {
+      return { raw: '', mcVersion: '', loader: null, loaderVersion: null, isComposite: false };
+    }
+    const match = raw.match(/^(fabric|forge|neoforge|quilt)-(?:loader-)?(.+)-([^-]+)$/i);
+    if (match) {
+      return {
+        raw,
+        mcVersion: match[3],
+        loader: match[1].toLowerCase(),
+        loaderVersion: match[2],
+        isComposite: true
+      };
+    }
+    return { raw, mcVersion: raw, loader: null, loaderVersion: null, isComposite: false };
+  }
+
   function requiredJavaForVersion(versionId) {
-    const id = String(versionId || '').trim();
+    const id = parseVersionIdParts(versionId).mcVersion;
     if (!id) return 21;
     // Mojang 2026+ CalVer (26.1, 26.2, 26.3, 27.x, etc.) requires Java 25+
     const calver = id.match(/^(\d{2,})\.(\d+)(?:\.(\d+))?/);
@@ -226,6 +244,7 @@
     formatRam,
     formatBytes,
     formatDate,
+    parseVersionIdParts,
     requiredJavaForVersion,
     note,
     pageHead,

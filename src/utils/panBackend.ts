@@ -232,8 +232,9 @@ export function normalizeLoaderId(raw: unknown): SupportedLoaderId {
 }
 
 export function requiredJavaForVersion(versionId: string): number {
-  const raw = String(versionId || '').trim();
-  if (!raw) return 21;
+  const input = String(versionId || '').trim();
+  if (!input) return 21;
+  const raw = parseProfileVersionId(input).mcVersion || input;
   const parts = raw.split('.');
   const first = Number.parseInt(parts[0] || '', 10);
   const second = Number.parseInt(parts[1] || '', 10);
@@ -266,11 +267,11 @@ export function parseProfileVersionId(rawVersionId: string): {
   loaderVersion: string | null;
 } {
   const v = String(rawVersionId || '').trim();
-  const fabricMatch = /^fabric-([^-]+)-(.+)$/.exec(v);
+  const fabricMatch = /^fabric-(?:loader-)?([^-]+)-(.+)$/.exec(v);
   if (fabricMatch) {
     return { mcVersion: fabricMatch[2], loader: 'fabric', loaderVersion: fabricMatch[1] };
   }
-  const quiltMatch = /^quilt-([^-]+)-(.+)$/.exec(v);
+  const quiltMatch = /^quilt-(?:loader-)?([^-]+)-(.+)$/.exec(v);
   if (quiltMatch) {
     return { mcVersion: quiltMatch[2], loader: 'quilt', loaderVersion: quiltMatch[1] };
   }

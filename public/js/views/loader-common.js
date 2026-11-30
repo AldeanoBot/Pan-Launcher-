@@ -44,13 +44,22 @@
 
   Nexus.views.renderLoaderPage = function (state, activeView, kind) {
     const loaders = state.loaders || {};
-    const installedBase = (state.installed || []).filter((id) => {
-      return !(loaders.status && loaders.status.installed || []).some((p) => p.id === id);
-    });
-    const baseOptions = installedBase.length
-      ? installedBase
-      : (state.versions || []).filter((v) => v.type === 'release').slice(0, 12).map((v) => v.id);
-    if (!loaders.base && baseOptions.length) {
+    const parseParts = Nexus.utils && Nexus.utils.parseVersionIdParts;
+    const installedLoaderIds = new Set((loaders.status && loaders.status.installed || []).map((p) => p.id));
+    const installedBase = (state.installed || []).filter((id) => !installedLoaderIds.has(id));
+    const launchCfg = (state.config && state.config.launch) || {};
+    const activeBaseVer = parseParts ? parseParts(launchCfg.versionId).mcVersion : String(launchCfg.versionId || '').trim();
+    const recentReleases = (state.versions || []).filter((v) => v.type === 'release').slice(0, 24).map((v) => v.id);
+    const seenBase = new Set();
+    const baseOptions = [];
+    for (const candidate of [activeBaseVer, ...installedBase, ...recentReleases]) {
+      const ver = String(candidate || '').trim();
+      if (!ver || seenBase.has(ver)) continue;
+      if (parseParts && parseParts(ver).isComposite) continue;
+      seenBase.add(ver);
+      baseOptions.push(ver);
+    }
+    if ((!loaders.base || !baseOptions.includes(loaders.base)) && baseOptions.length) {
       loaders.base = baseOptions[0];
     }
 
@@ -61,7 +70,9 @@
       if (kind === 'fabric') return p.loader === 'fabric';
       return p.loader === 'forge' || p.loader === 'neoforge' || p.loader === 'quilt';
     });
-    const activeVersionId = state.config && state.config.launch ? state.config.launch.versionId : '';
+    const activeVersionId = launchCfg.versionId || '';
+    const activeLoader = String(launchCfg.loader || '').toLowerCase();
+    const activeLoaderVer = String(launchCfg.loaderVersion || '');
 
     const activeModLoader = kind === 'fabric'
       ? 'Fabric'
@@ -117,7 +128,10 @@
                 ${loaders.versionState === 'loading'
                   ? `<option value="">${escapeHtml(t('loaders.loading'))}</option>`
                   : visibleCatalog.length
-                    ? visibleCatalog.map((item) => `<option value="${escapeHtml(item.id)}"${loaders.selected === item.id ? ' selected' : ''}>${escapeHtml(item.label)}${item.stable ? ` (${escapeHtml(t('loaderBar.stable'))})` : ''}</option>`).join('')
+                    ? visibleCatalog.map((item) => {
+                        const labelText = item.label || item.id || '';
+                        return `<option value="${escapeHtml(item.id)}"${loaders.selected === item.id ? ' selected' : ''}>${escapeHtml(labelText)}${item.stable ? ` (${escapeHtml(t('loaderBar.stable'))})` : ''}</option>`;
+                      }).join('')
                     : `<option value="">${escapeHtml(t('loaders.noneCompat'))}</option>`}
               </select>
             </div>
@@ -136,7 +150,8 @@
           <div class="loader-profile-list">
             ${installedProfiles.length
               ? installedProfiles.map((prof) => {
-                  const isActive = prof.id === activeVersionId;
+                  const isActive = prof.id === activeVersionId
+                    || (activeBaseVer === prof.gameVersion && activeLoader === prof.loader && activeLoaderVer === String(prof.loaderVersion || ''));
                   return `
                     <div class="loader-profile-row${isActive ? ' active' : ''}">
                       <div>

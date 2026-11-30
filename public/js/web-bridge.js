@@ -720,8 +720,108 @@
     return list;
   }
 
+  function parseCompositeVersionId(rawId) {
+    const raw = String(rawId || '').trim();
+    if (!raw) return { raw: '', mcVersion: '', loader: null, loaderVersion: null, isComposite: false };
+    const match = raw.match(/^(fabric|forge|neoforge|quilt)-(?:loader-)?(.+)-([^-]+)$/i);
+    if (match) {
+      return {
+        raw,
+        mcVersion: match[3],
+        loader: match[1].toLowerCase(),
+        loaderVersion: match[2],
+        isComposite: true
+      };
+    }
+    return { raw, mcVersion: raw, loader: null, loaderVersion: null, isComposite: false };
+  }
+
+  function sortLoaderItemsStableFirst(loader, items, gameVersion) {
+    const clean = (Array.isArray(items) ? items : [])
+      .map((x) => {
+        const id = String((x && (x.id || x.loaderVersion || x.label)) || '').trim();
+        if (!id) return null;
+        return {
+          id,
+          label: String((x && x.label) || id),
+          loaderVersion: String((x && x.loaderVersion) || id),
+          gameVersion: String((x && x.gameVersion) || gameVersion || ''),
+          stable: Boolean(x && x.stable)
+        };
+      })
+      .filter(Boolean);
+    if (loader === 'fabric') {
+      const stable = clean.filter((x) => x.stable);
+      const unstable = clean.filter((x) => !x.stable);
+      return [...stable, ...unstable];
+    }
+    return clean;
+  }
+
+  async function fetchOfficialLoaderCatalog(loader, gameVersion) {
+    const cleanLoader = String(loader || '').trim().toLowerCase();
+    const gv = parseCompositeVersionId(gameVersion).mcVersion || String(gameVersion || '1.21.4').trim();
+    if (cleanLoader === 'fabric') {
+      try {
+        const resp = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(gv)}`);
+        if (resp.ok) {
+          const list = await resp.json();
+          const mapped = (Array.isArray(list) ? list : []).map((row) => ({
+            id: row.loader && row.loader.version,
+            label: row.loader && row.loader.version,
+            loaderVersion: row.loader && row.loader.version,
+            gameVersion: gv,
+            stable: Boolean(row.loader && row.loader.stable)
+          }));
+          return {
+            items: sortLoaderItemsStableFirst('fabric', mapped, gv).slice(0, 60),
+            loader: 'fabric',
+            gameVersion: gv,
+            stale: false,
+            source: 'fabric-meta'
+          };
+        }
+        if (resp.status === 400 || resp.status === 404) {
+          return { items: [], loader: 'fabric', gameVersion: gv, stale: false, source: 'fabric-meta' };
+        }
+      } catch {
+        // Fall through
+      }
+    } else if (cleanLoader === 'quilt') {
+      try {
+        const resp = await fetch(`https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(gv)}`);
+        if (resp.ok) {
+          const list = await resp.json();
+          const mapped = (Array.isArray(list) ? list : []).map((row) => {
+            const ver = row.loader && row.loader.version;
+            return {
+              id: ver,
+              label: ver,
+              loaderVersion: ver,
+              gameVersion: gv,
+              stable: Boolean(ver && !/-(beta|alpha)/i.test(ver))
+            };
+          });
+          return {
+            items: sortLoaderItemsStableFirst('quilt', mapped, gv).slice(0, 60),
+            loader: 'quilt',
+            gameVersion: gv,
+            stale: false,
+            source: 'quilt-meta'
+          };
+        }
+        if (resp.status === 400 || resp.status === 404) {
+          return { items: [], loader: 'quilt', gameVersion: gv, stale: false, source: 'quilt-meta' };
+        }
+      } catch {
+        // Fall through
+      }
+    }
+    return null;
+  }
+
   function requiredJavaFor(versionId) {
-    const id = String(versionId || '').trim();
+    const id = parseCompositeVersionId(versionId).mcVersion;
     if (!id) return 21;
     const calver = id.match(/^(\d{2,})\.(\d+)(?:\.(\d+))?/);
     if (calver && Number(calver[1]) >= 26) return 25;
@@ -960,14 +1060,29 @@
     catalogs: Object.freeze({
       get: async (kind, gameVersion, options) => {
         const force = Boolean(options && options.force);
-        const gv = gameVersion || '1.21.4';
+        const cleanLoader = String(kind || 'fabric').trim().toLowerCase();
+        const gv = parseCompositeVersionId(gameVersion).mcVersion || '1.21.4';
+        let localRes = null;
         try {
-          return await apiFetchJson(
-            `/api/pan/catalog/${encodeURIComponent(kind)}/${encodeURIComponent(gv)}${force ? '?force=true' : ''}`
+          localRes = await apiFetchJson(
+            `/api/pan/catalog/${encodeURIComponent(cleanLoader)}/${encodeURIComponent(gv)}${force ? '?force=true' : ''}`
           );
+          if (localRes && Array.isArray(localRes.items) && localRes.items.length > 0) {
+            return {
+              ...localRes,
+              loader: cleanLoader,
+              gameVersion: gv,
+              items: sortLoaderItemsStableFirst(cleanLoader, localRes.items, gv)
+            };
+          }
         } catch {
-          return { items: [], loader: kind, gameVersion: gv, stale: true, warning: '', source: 'cache' };
+          // Fall back to direct official metadata
         }
+        const direct = await fetchOfficialLoaderCatalog(cleanLoader, gv);
+        if (direct && (direct.items.length > 0 || !localRes || localRes.stale)) {
+          return direct;
+        }
+        return localRes || { items: [], loader: cleanLoader, gameVersion: gv, stale: true, warning: '', source: 'cache' };
       }
     }),
     install: Object.freeze({
@@ -1468,53 +1583,29 @@
       }),
       versions: async (loader, gameVersion, options) => {
         const force = Boolean(options && options.force);
+        const cleanLoader = String(loader || 'fabric').trim().toLowerCase();
+        const gv = parseCompositeVersionId(gameVersion).mcVersion || '1.21.4';
+        let localRes = null;
         try {
-          return await apiFetchJson(
-            `/api/pan/loaders/${encodeURIComponent(loader)}/${encodeURIComponent(gameVersion)}${force ? '?force=true' : ''}`
+          localRes = await apiFetchJson(
+            `/api/pan/loaders/${encodeURIComponent(cleanLoader)}/${encodeURIComponent(gv)}${force ? '?force=true' : ''}`
           );
-        } catch {
-          if (loader === 'fabric') {
-            try {
-              const resp = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(gameVersion)}`);
-              if (resp.ok) {
-                const list = await resp.json();
-                return {
-                  items: (Array.isArray(list) ? list : []).map((row) => ({
-                    id: row.loader && row.loader.version,
-                    stable: Boolean(row.loader && row.loader.stable)
-                  })).filter((x) => x.id),
-                  loader,
-                  gameVersion,
-                  stale: false,
-                  source: 'fabric-meta'
-                };
-              }
-            } catch {
-              // ignore
-            }
-          } else if (loader === 'quilt') {
-            try {
-              const resp = await fetch(`https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(gameVersion)}`);
-              if (resp.ok) {
-                const list = await resp.json();
-                return {
-                  items: (Array.isArray(list) ? list : []).map((row) => ({
-                    id: row.loader && row.loader.version,
-                    label: row.loader && row.loader.version,
-                    stable: Boolean(row.loader && row.loader.version && !/-(beta|alpha)/i.test(row.loader.version))
-                  })).filter((x) => x.id),
-                  loader,
-                  gameVersion,
-                  stale: false,
-                  source: 'quilt-meta'
-                };
-              }
-            } catch {
-              // ignore
-            }
+          if (localRes && Array.isArray(localRes.items) && localRes.items.length > 0) {
+            return {
+              ...localRes,
+              loader: cleanLoader,
+              gameVersion: gv,
+              items: sortLoaderItemsStableFirst(cleanLoader, localRes.items, gv)
+            };
           }
-          return { items: [], loader, gameVersion, stale: true, source: 'cache' };
+        } catch {
+          // Fall back to direct official metadata
         }
+        const direct = await fetchOfficialLoaderCatalog(cleanLoader, gv);
+        if (direct && (direct.items.length > 0 || !localRes || localRes.stale)) {
+          return direct;
+        }
+        return localRes || { items: [], loader: cleanLoader, gameVersion: gv, stale: true, source: 'cache' };
       },
       install: async (request) => {
         const loader = String((request && request.loader) || '');
@@ -1611,9 +1702,10 @@
       preflight: async () => {
         const activeInst = store.installations.find((item) => item.id === store.config.launch.activeInstallationId) || null;
         const versionId = activeInst ? activeInst.versionId : store.config.launch.versionId;
+        const parsedVer = parseCompositeVersionId(versionId);
         const installed = activeInst
           ? activeInst.installStatus === 'ready'
-          : store.installed.includes(versionId);
+          : (store.installed.includes(versionId) || (parsedVer.isComposite && store.installed.includes(parsedVer.mcVersion)));
         const profile = activeSessionProfile();
         const mode = store.config.session.mode;
         const authenticated = Boolean(profile);
@@ -1624,7 +1716,7 @@
             code: 'not-installed',
             message: activeInst
               ? tr('bridge.reqNotInstalledInst', { name: activeInst.name, status: activeInst.installStatus }, `La instalación "${activeInst.name}" aún no está instalada (estado: ${activeInst.installStatus}).`)
-              : tr('bridge.reqNotInstalledVer', { ver: versionId }, `Instala la versión ${versionId} desde Versiones antes de jugar.`)
+              : tr('bridge.reqNotInstalledVer', { ver: parsedVer.mcVersion || versionId }, `Instala la versión ${parsedVer.mcVersion || versionId} desde Versiones antes de jugar.`)
           });
         }
         if (!authenticated) {
@@ -1680,11 +1772,11 @@
         let rawLoader = activeInst ? activeInst.loader : ((store.config.launch && store.config.launch.loader) || 'vanilla');
         let loaderVersion = activeInst ? (activeInst.loaderVersion || null) : ((store.config.launch && store.config.launch.loaderVersion) || null);
         if (!activeInst && typeof mcVersion === 'string') {
-          const profMatch = mcVersion.match(/^(fabric|forge|neoforge|quilt)-(.+)-([^-]+)$/i);
-          if (profMatch) {
-            rawLoader = profMatch[1].toLowerCase();
-            loaderVersion = profMatch[2];
-            mcVersion = profMatch[3];
+          const parsedLaunch = parseCompositeVersionId(mcVersion);
+          if (parsedLaunch.isComposite) {
+            rawLoader = parsedLaunch.loader;
+            loaderVersion = parsedLaunch.loaderVersion;
+            mcVersion = parsedLaunch.mcVersion;
           }
         }
         const loader = LOADER_CAPS[String(rawLoader || 'vanilla').toLowerCase()] || 'Vanilla';
@@ -1726,6 +1818,7 @@
         const mergedOptionsTxt = rpackInspector && typeof rpackInspector.applyResourcePacksToOptionsTxt === 'function'
           ? rpackInspector.applyResourcePacksToOptionsTxt(baseOptionsTxt, enabledResourcePacks, mcVersion, incompatibleResourcePacks)
           : baseOptionsTxt;
+        const resolvedJavaPath = (activeInst && activeInst.javaPath) || store.config.launch.javaPath || '';
 
         const payload = {
           profileId: (activeInst && activeInst.id) || (perfEval && perfEval.presetId) || 'default',
@@ -1739,7 +1832,8 @@
           alwaysPreTouch: perfCfg.alwaysPreTouch !== undefined ? Boolean(perfCfg.alwaysPreTouch) : false,
           stringDeduplication: Boolean(perfCfg.stringDeduplication),
           parallelThreads: Number(perfCfg.parallelThreads) || 4,
-          customJavaPath: (activeInst && activeInst.javaPath) || store.config.launch.javaPath || '',
+          customJavaPath: resolvedJavaPath,
+          javaPath: resolvedJavaPath,
           username: preflight.profile.name,
           uuid: preflight.profile.id,
           accountType: preflight.mode === 'offline' ? 'offline' : 'msa',

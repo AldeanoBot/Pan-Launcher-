@@ -97,6 +97,12 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(serverPs1, /Remove-ResourcePackFromTargets/);
   assert.match(serverPs1, /\.minecraft\\+resourcepacks/);
   assert.match(serverPs1, /Extension -ieq "\.zip"/);
+  assert.match(serverPs1, /SecurityProtocolType\]::Tls12/);
+  assert.match(serverPs1, /SecurityProtocol -bor 12288/);
+  assert.match(serverPs1, /Get-MojangVersionsManifest/);
+  assert.match(serverPs1, /api\/pan\/versions/);
+  assert.match(serverPs1, /"26\.2"/);
+  assert.match(serverPs1, /\$ordered = @\(\$raw \| Where-Object \{ \$_\.loader -and \$_\.loader\.stable \}\) \+ @\(\$raw \| Where-Object \{ -not \(\$_\.loader -and \$_\.loader\.stable\) \}\)/);
   assert.match(serverPs1, /Start-LaunchWorker/);
   assert.match(serverPs1, /KeepAlive = \$false/);
   assert.match(serverPs1, /try \{ \$res\.StatusCode = 500 \} catch \{\}/);
@@ -109,6 +115,12 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(guidedPs1, /WinHttp\.WinHttpRequest\.5\.1/);
 
   const launchPs1 = Buffer.from(b64Matches[1][1], 'base64').toString('utf8');
+  assert.match(launchPs1, /SecurityProtocolType\]::Tls12/);
+  assert.match(launchPs1, /SecurityProtocol -bor 12288/);
+  assert.match(launchPs1, /@\(\$lJson\.libraries \| Where-Object \{ \$_ \}\)/);
+  assert.match(launchPs1, /@\(Invoke-GetJson "https:\/\/meta\.fabricmc\.net/);
+  assert.match(launchPs1, /@\(Invoke-GetJson "https:\/\/meta\.quiltmc\.org/);
+  assert.match(launchPs1, /https:\/\/repo1\.maven\.org\/maven2\//);
   assert.match(launchPs1, /piston-meta\.mojang\.com\/mc\/game\/version_manifest_v2\.json/);
   assert.match(launchPs1, /api\.adoptium\.net\/v3\/binary\/latest/);
   assert.match(launchPs1, /meta\.fabricmc\.net\/v2\/versions\/loader/);
@@ -214,6 +226,7 @@ test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepac
   assert.match(serverPy, /incompatibleResourcePacks:/);
   assert.match(serverPy, /shared_dir \/ "options\.txt"/);
   assert.match(serverPy, /version_type.*==.*"release"/);
+  assert.match(serverPy, /ordered = \[r for r in raw if \(r\.get\("loader"\) or \{\}\)\.get\("stable"\)\] \+ \[r for r in raw if not \(r\.get\("loader"\) or \{\}\)\.get\("stable"\)\]/);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pan-unix-test-'));
   try {

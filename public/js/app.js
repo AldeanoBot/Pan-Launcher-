@@ -2,7 +2,7 @@
   'use strict';
 
   const Nexus = (window.Nexus = window.Nexus || {});
-  const { escapeHtml, formatRam, hydrateIcons, toast, confirmModal } = Nexus.utils;
+  const { escapeHtml, formatRam, parseVersionIdParts, hydrateIcons, toast, confirmModal } = Nexus.utils;
 
   function t(key, vars, fallback) {
     if (Nexus.i18n && typeof Nexus.i18n.t === 'function') {
@@ -75,8 +75,11 @@
       .find((item) => item.id === current.config.launch.activeInstallationId);
     if (active) return `${active.name} · ${active.versionId}`;
     if (!current.versions || current.versions.length === 0) return '—';
-    const ver = current.config.launch.versionId;
-    const loader = String(current.config.launch.loader || 'vanilla').toLowerCase();
+    const parsed = parseVersionIdParts(current.config.launch.versionId);
+    const ver = parsed.mcVersion || current.config.launch.versionId;
+    const loader = parsed.isComposite
+      ? parsed.loader
+      : String(current.config.launch.loader || 'vanilla').toLowerCase();
     return loader !== 'vanilla'
       ? `${ver} · ${DIRECT_LOADER_LABELS[loader] || loader}`
       : ver;
@@ -457,8 +460,11 @@
       error: '',
       stale: false
     });
-    const loader = String(current.config.launch.loader || 'vanilla').toLowerCase();
-    const gv = String(current.config.launch.versionId || '').trim();
+    const parsedVer = parseVersionIdParts(current.config.launch.versionId);
+    const loader = parsedVer.isComposite
+      ? parsedVer.loader
+      : String(current.config.launch.loader || 'vanilla').toLowerCase();
+    const gv = parsedVer.mcVersion;
     if (loader === 'vanilla' || !gv || current.config.launch.activeInstallationId) {
       dl.loader = loader;
       dl.gameVersion = gv;
@@ -569,8 +575,17 @@
       if (terminal) {
         if (progress.phase === 'done') {
           if (!belongsToInstallation) {
-            applyConfig({ launch: { versionId: progress.versionId, activeInstallationId: null } },
-              t('msg.profileInstalledSelected', { id: progress.versionId }));
+            const parsedDone = parseVersionIdParts(progress.versionId);
+            const launchPatch = parsedDone.isComposite
+              ? {
+                  versionId: parsedDone.mcVersion,
+                  loader: parsedDone.loader,
+                  loaderVersion: parsedDone.loaderVersion,
+                  activeInstallationId: null
+                }
+              : { versionId: progress.versionId, activeInstallationId: null };
+            applyConfig({ launch: launchPatch }, t('msg.profileInstalledSelected', { id: progress.versionId }));
+            ensureDirectLoaderCatalog(false).catch(() => {});
           }
         } else if (progress.phase === 'cancelled') {
           toast(t('msg.loaderCancelled'));
@@ -782,13 +797,12 @@
         loader: String(active.loader || 'vanilla').toLowerCase()
       };
     }
-    const rawVer = String(launchCfg.versionId || '1.21.4');
-    const match = rawVer.match(/^(fabric|forge|neoforge|quilt)-(.+)-([^-]+)$/i);
-    if (match) {
-      return { gameVersion: match[3], loader: match[1].toLowerCase() };
+    const parsed = parseVersionIdParts(launchCfg.versionId || '1.21.4');
+    if (parsed.isComposite) {
+      return { gameVersion: parsed.mcVersion, loader: parsed.loader };
     }
     return {
-      gameVersion: rawVer,
+      gameVersion: parsed.mcVersion || '1.21.4',
       loader: String(launchCfg.loader || 'vanilla').toLowerCase()
     };
   }
@@ -1123,11 +1137,16 @@
 
       case 'select-version': {
         const id = node.getAttribute('data-version-id');
-        if (!id || id === current.config.launch.versionId) return;
+        if (!id) return;
+        const curParsed = parseVersionIdParts(current.config.launch.versionId);
+        if (id === current.config.launch.versionId && !curParsed.isComposite) return;
         if (!current.versions.some((version) => version.id === id)) {
           toast(t('msg.versionInvalid'), 'error');
           return;
         }
+        current.loaders.base = id;
+        current.loaders.versionState = 'idle';
+        current.loaders.versionBase = '';
         await applyConfig({ launch: { versionId: id, loaderVersion: null, activeInstallationId: null } }, t('msg.versionSelected', { id }));
         warnCompatibilityOnTargetChange(state());
         ensureDirectLoaderCatalog(false).catch(() => {});
@@ -1138,8 +1157,10 @@
         const loader = String(node.getAttribute('data-loader') || '').toLowerCase();
         if (!['vanilla', 'fabric', 'forge', 'neoforge', 'quilt'].includes(loader)) return;
         const label = DIRECT_LOADER_LABELS[loader] || loader;
+        const parsedVer = parseVersionIdParts(current.config.launch.versionId);
+        const baseVer = parsedVer.mcVersion || '1.21.4';
         await applyConfig(
-          { launch: { loader, loaderVersion: null, activeInstallationId: null } },
+          { launch: { versionId: baseVer, loader, loaderVersion: null, activeInstallationId: null } },
           t('msg.loaderChanged', { label })
         );
         warnCompatibilityOnTargetChange(state());
@@ -1473,13 +1494,21 @@
       case 'loader-select-profile': {
         const id = node.getAttribute('data-version-id');
         if (!id) return;
-        const installed = (current.loaders.status.installed || []).some((item) => item.id === id);
-        if (!installed) {
+        const prof = (current.loaders.status.installed || []).find((item) => item.id === id);
+        if (!prof) {
           toast(t('msg.loaderUnavailable'), 'error');
           return;
         }
-        await applyConfig({ launch: { versionId: id, activeInstallationId: null } }, t('msg.profileSelected', { id }));
+        const parsed = parseVersionIdParts(id);
+        const launchPatch = {
+          versionId: prof.gameVersion || parsed.mcVersion || id,
+          loader: prof.loader || parsed.loader || 'vanilla',
+          loaderVersion: prof.loaderVersion || parsed.loaderVersion || null,
+          activeInstallationId: null
+        };
+        await applyConfig({ launch: launchPatch }, t('msg.profileSelected', { id }));
         warnCompatibilityOnTargetChange(state());
+        ensureDirectLoaderCatalog(false).catch(() => {});
         break;
       }
 
@@ -1905,7 +1934,7 @@
       case 'perf-export-mrpack': {
         if (!Nexus.perfEngine) break;
         const evaluated = Nexus.perfEngine.evaluateFromConfig(current.config);
-        const mcVersion = (current.config && current.config.launch && current.config.launch.versionId) || '1.21.4';
+        const mcVersion = parseVersionIdParts(current.config && current.config.launch && current.config.launch.versionId).mcVersion || '1.21.4';
         const loader = evaluated.exportLoader || 'Fabric';
         const fabricOnly = new Set(['krypton', 'nvidium', 'vulkanmod', 'moreculling']);
         const modIds = evaluated.mods
@@ -2336,7 +2365,7 @@
           applyConfig({ performance: { modIds: [...nextSet] } });
         }
       } else if (target.id === 'loader-base') {
-        const loader = target.getAttribute('data-loader') || loaderForView(Nexus.router.current);
+        const loader = loaderForView(Nexus.router.current) || target.getAttribute('data-loader');
         state().loaders.base = target.value;
         ensureLoaderVersions(loader, true).catch((error) => toast(error.message, 'error'));
       } else if (target.id === 'loader-version') {
@@ -2403,13 +2432,22 @@
     current.versionsFetchedAt = info.fetchedAt || null;
     current.versionsSource = info.source || (info.stale ? 'cache' : 'official');
     current.versionsLoading = false;
-    if (!current.versions.some((version) => version.id === current.config.launch.versionId)) {
-      const fallback = (current.versions.find((version) => version.type === 'release') || current.versions[0] || {}).id;
+    const activeBase = parseVersionIdParts(current.config.launch.versionId).mcVersion;
+    const fallback = (current.versions.find((version) => version.type === 'release') || current.versions[0] || {}).id;
+    if (!current.versions.some((version) => version.id === activeBase)) {
       if (fallback && current.newInstall.gameVersion === current.config.launch.versionId) {
         current.newInstall.gameVersion = fallback;
       }
     }
+    const prevBase = current.loaders.base;
+    if (!current.loaders.base && (activeBase || fallback)) {
+      current.loaders.base = current.versions.some((version) => version.id === activeBase) ? activeBase : fallback;
+    }
     refresh();
+    const activeLoaderView = loaderForView(Nexus.router.current);
+    if (activeLoaderView && current.loaders.base && (!prevBase || current.loaders.versionState === 'error')) {
+      ensureLoaderVersions(activeLoaderView, false).catch(() => {});
+    }
   }
 
   function maybeAutoStartTour() {
@@ -2568,9 +2606,8 @@
 
       const loaderIds = new Set((loaderStatus && loaderStatus.installed || []).map((item) => item.id));
       const vanillaIds = (installStatus.installed || []).filter((id) => !loaderIds.has(id));
-      Nexus.state.loaders.base = vanillaIds.includes(config.launch.versionId)
-        ? config.launch.versionId
-        : vanillaIds[0] || '';
+      const activeBaseMc = parseVersionIdParts(config.launch.versionId).mcVersion;
+      Nexus.state.loaders.base = activeBaseMc || (vanillaIds[0] || '');
       Nexus.state.loaders.progress = loaderProgressFromStatus(loaderStatus);
 
       applyLowEndMode(config);
