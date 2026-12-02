@@ -293,6 +293,87 @@
     }
   }
 
+  // IndexedDB binary store para mods personalizados (.jar) en modo web / Android
+  const MOD_DB_NAME = 'pan_launcher_mods_db';
+  const MOD_STORE_NAME = 'mods';
+
+  function openModDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof window === 'undefined' || !window.indexedDB) {
+        resolve(null);
+        return;
+      }
+      const req = window.indexedDB.open(MOD_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(MOD_STORE_NAME)) {
+          db.createObjectStore(MOD_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IndexedDB error'));
+    });
+  }
+
+  async function modStorePut(id, buffer) {
+    try {
+      const db = await openModDb();
+      if (!db) return;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(MOD_STORE_NAME, 'readwrite');
+        tx.objectStore(MOD_STORE_NAME).put(buffer, id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    } catch {
+      // Ignore IndexedDB quota errors gracefully
+    }
+  }
+
+  async function modStoreGet(id) {
+    try {
+      const db = await openModDb();
+      if (!db) return null;
+      const res = await new Promise((resolve) => {
+        const tx = db.transaction(MOD_STORE_NAME, 'readonly');
+        const req = tx.objectStore(MOD_STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      db.close();
+      return res;
+    } catch {
+      return null;
+    }
+  }
+
+  async function modStoreDelete(id) {
+    try {
+      const db = await openModDb();
+      if (!db) return;
+      await new Promise((resolve) => {
+        const tx = db.transaction(MOD_STORE_NAME, 'readwrite');
+        tx.objectStore(MOD_STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+      db.close();
+    } catch {
+      // Ignore
+    }
+  }
+
+  function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const chunkSize = 0x8000;
+    const chunks = [];
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+    }
+    return window.btoa(chunks.join(''));
+  }
+
   const RPACK_FOLDER_DB = 'pan_launcher_folders_db';
   const RPACK_FOLDER_STORE = 'handles';
   const RPACK_FOLDER_KEY = 'resourcepacks_dir';
@@ -1756,12 +1837,19 @@
 
         const health = await checkLocalHostHealth();
         if (!health.canLaunchJava) {
+          const isMobile = typeof window !== 'undefined' && window.Nexus && window.Nexus.pwa
+            && typeof window.Nexus.pwa.isMobileOrAndroid === 'function'
+            && window.Nexus.pwa.isMobileOrAndroid();
           launchState.versionId = preflight.versionId;
           launchState.status = 'error';
           launchState.active = null;
-          launchState.error = tr('bridge.webLaunchNeedsApp', null, 'Para abrir Minecraft Java real descarga e inicia Pan Launcher (.exe/.zip en Windows o .sh en Linux) desde Ajustes.');
+          launchState.error = isMobile
+            ? tr('bridge.androidLaunchNeedsPack', null, 'En Android Minecraft Java corre dentro de Zalith Launcher, PojavLauncher o MojoLauncher. Pulsa «Exportar Pack Android (.zip)» para llevar tus mods, resource packs y ajustes FPS al móvil.')
+            : tr('bridge.webLaunchNeedsApp', null, 'Para abrir Minecraft Java real descarga e inicia Pan Launcher (.exe/.zip en Windows o .sh en Linux) desde Ajustes.');
           addLaunchLine('info', `[Pan] Preflight OK: ${preflight.versionId} (${preflight.mode === 'offline' ? 'Offline' : 'Online'} · ${preflight.profile.name})`);
-          addLaunchLine('stderr', '[Pan] Web preview mode: download the desktop app in Settings to start local Java.');
+          addLaunchLine('stderr', isMobile
+            ? '[Pan] Android mode: export your Android Pack (.zip) to Zalith Launcher, PojavLauncher or MojoLauncher.'
+            : '[Pan] Web preview mode: download the desktop app in Settings to start local Java.');
           emit(listeners.launchStatus, clone(launchState));
           throw new Error(launchState.error);
         }
@@ -2089,8 +2177,10 @@
           }
 
           const existingIdx = store.customMods.findIndex((m) => m.filename === savedFilename);
+          const id = existingIdx >= 0 ? store.customMods[existingIdx].id : randomId('mod');
+          await modStorePut(id, buf);
           const entry = {
-            id: existingIdx >= 0 ? store.customMods[existingIdx].id : randomId('mod'),
+            id,
             filename: savedFilename,
             modId: meta.modId,
             name: meta.name,
@@ -2124,6 +2214,7 @@
         if (idx < 0) return clone(store.customMods);
         const [removed] = store.customMods.splice(idx, 1);
         saveStore();
+        await modStoreDelete(id);
         const health = await checkLocalHostHealth();
         if (health.canLaunchJava && removed && removed.filename) {
           try {
@@ -2609,6 +2700,90 @@
           };
         }
         return resp.json().catch(() => ({ ok: true }));
+      }
+    }),
+    android: Object.freeze({
+      exportPack: async (payload) => {
+        const opts = payload || {};
+        const mcVersion = String(opts.mcVersion || '1.21.4');
+        const loader = String(opts.loader || 'Fabric');
+        const MAX_SINGLE_BYTES = 20 * 1024 * 1024;
+        const MAX_TOTAL_BYTES = 28 * 1024 * 1024;
+        let usedBytes = 0;
+
+        const customModsPayload = [];
+        if (loader.toLowerCase() !== 'vanilla') {
+          for (const mod of store.customMods || []) {
+            if (!mod || !mod.enabled || !mod.id || !mod.filename) continue;
+            const buf = await modStoreGet(mod.id);
+            if (!buf || buf.byteLength < 4 || buf.byteLength > MAX_SINGLE_BYTES) continue;
+            if (usedBytes + buf.byteLength > MAX_TOTAL_BYTES) continue;
+            usedBytes += buf.byteLength;
+            customModsPayload.push({
+              filename: String(mod.filename),
+              dataBase64: arrayBufferToBase64(buf)
+            });
+          }
+        }
+
+        const rpackInspector = window.Nexus && window.Nexus.resourcePackInspector;
+        const enabledPacksTop = (store.resourcePacks || []).filter((p) => p && p.enabled && p.filename);
+        const enabledResourcePacks = [...enabledPacksTop].reverse().map((p) => String(p.filename));
+        const isLegacyPacks = rpackInspector && typeof rpackInspector.isLegacyResourcePackMcVersion === 'function'
+          ? rpackInspector.isLegacyResourcePackMcVersion(mcVersion)
+          : false;
+        const incompatibleResourcePacks = isLegacyPacks
+          ? []
+          : enabledPacksTop
+              .filter((p) => {
+                if (!rpackInspector || typeof rpackInspector.evaluateResourcePackCompatibility !== 'function') return false;
+                return rpackInspector.evaluateResourcePackCompatibility(p, mcVersion).status !== 'compatible';
+              })
+              .reverse()
+              .map((p) => String(p.filename));
+
+        const baseOptionsTxt = String(opts.optionsTxt || '');
+        const mergedOptionsTxt = rpackInspector && typeof rpackInspector.applyResourcePacksToOptionsTxt === 'function'
+          ? rpackInspector.applyResourcePacksToOptionsTxt(baseOptionsTxt, enabledResourcePacks, mcVersion, incompatibleResourcePacks)
+          : baseOptionsTxt;
+
+        const resourcePacksPayload = [];
+        for (const pack of enabledPacksTop) {
+          if (!pack.id || !pack.filename) continue;
+          const buf = await rpackStoreGet(pack.id);
+          if (!buf || buf.byteLength < 4 || buf.byteLength > MAX_SINGLE_BYTES) continue;
+          if (usedBytes + buf.byteLength > MAX_TOTAL_BYTES) continue;
+          usedBytes += buf.byteLength;
+          resourcePacksPayload.push({
+            filename: String(pack.filename),
+            dataBase64: arrayBufferToBase64(buf)
+          });
+        }
+
+        const reqBody = {
+          mcVersion,
+          loader,
+          loaderVersion: opts.loaderVersion || null,
+          profileName: opts.profileName || `Pan-Android-${mcVersion}`,
+          ramMb: Number(opts.ramMb) || 2048,
+          gc: String(opts.gc || 'G1GC'),
+          lang: (window.Nexus && window.Nexus.i18n && window.Nexus.i18n.getLang && window.Nexus.i18n.getLang() === 'en') ? 'en' : 'es',
+          modIds: Array.isArray(opts.modIds) ? opts.modIds : [],
+          optionsTxt: mergedOptionsTxt,
+          customMods: customModsPayload,
+          resourcePacks: resourcePacksPayload
+        };
+
+        const resp = await fetch('/api/android/export-pack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqBody)
+        });
+        if (!resp.ok) {
+          const errJson = await resp.json().catch(() => null);
+          throw new Error((errJson && errJson.error) || tr('msg.androidPackErr', { code: resp.status }, `No se pudo generar el Pack Android (HTTP ${resp.status}).`));
+        }
+        return resp.blob();
       }
     })
   });

@@ -162,6 +162,9 @@
         ? bridge.resourcePacks.disableIncompatible(mcVersion)
         : unavailable()),
       openFolder: () => (bridge && bridge.resourcePacks ? bridge.resourcePacks.openFolder() : unavailable())
+    }),
+    android: Object.freeze({
+      exportPack: (payload) => (bridge && bridge.android ? bridge.android.exportPack(payload) : unavailable())
     })
   });
 })();

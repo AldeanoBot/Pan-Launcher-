@@ -471,6 +471,13 @@
               <button type="button" class="btn btn-sm btn-outline-accent" data-action="navigate" data-view="resourcepacks">
                 <span data-icon="pack"></span> ${escapeHtml(t('home.shortcutRpacks'))}
               </button>
+              <button type="button" class="btn btn-sm btn-outline-accent" data-action="android-export-pack">
+                <span data-icon="smartphone"></span> ${escapeHtml(t('home.shortcutAndroidPack'))}
+              </button>
+              ${!(Nexus.pwa && typeof Nexus.pwa.isStandalone === 'function' && Nexus.pwa.isStandalone()) ? `
+              <button type="button" class="btn btn-sm" data-action="pwa-install">
+                <span data-icon="download"></span> ${escapeHtml(t('home.shortcutPwa'))}
+              </button>` : ''}
               <button type="button" class="btn btn-sm" data-action="navigate" data-view="players">${escapeHtml(t('home.shortcutPlayers'))}</button>
               <button type="button" class="btn btn-sm" data-action="navigate" data-view="skins">${escapeHtml(t('home.shortcutSkins'))}</button>
               <button type="button" class="btn btn-sm" data-action="navigate" data-view="ram">${escapeHtml(t('home.shortcutRam'))}</button>

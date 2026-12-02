@@ -133,6 +133,10 @@
     if (versionLabel && current.info) {
       versionLabel.textContent = `v${current.info.version}`;
     }
+
+    if (Nexus.pwa && typeof Nexus.pwa.updateDomIndicators === 'function') {
+      Nexus.pwa.updateDomIndicators();
+    }
   }
 
   function refresh() {
@@ -2147,6 +2151,66 @@
         break;
       }
 
+      case 'pwa-install': {
+        if (Nexus.pwa && typeof Nexus.pwa.promptInstall === 'function') {
+          const outcomeRes = await Nexus.pwa.promptInstall();
+          if (outcomeRes && outcomeRes.outcome === 'accepted') {
+            toast(t('msg.pwaInstalled'));
+          } else if (outcomeRes && outcomeRes.outcome === 'already-installed') {
+            toast(t('msg.pwaAlreadyInstalled'));
+          }
+        }
+        break;
+      }
+
+      case 'android-export-pack': {
+        if (!Nexus.api.android || typeof Nexus.api.android.exportPack !== 'function') break;
+        const profile = resolveLaunchProfileForMods(current);
+        const mcVersion = profile.gameVersion || '1.21.4';
+        const loader = DIRECT_LOADER_LABELS[profile.loader] || 'Fabric';
+        const evaluated = Nexus.perfEngine ? Nexus.perfEngine.evaluateFromConfig(current.config) : null;
+        const fabricOnly = new Set(['krypton', 'nvidium', 'vulkanmod', 'moreculling']);
+        const modIds = evaluated && profile.loader !== 'vanilla'
+          ? evaluated.mods
+              .filter((m) => m.enabled && m.id !== 'optifine' && (profile.loader !== 'neoforge' || !fabricOnly.has(m.id)))
+              .map((m) => m.id)
+          : [];
+        const activeInst = (current.installations && current.installations.list || [])
+          .find((item) => item.id === (current.config && current.config.launch && current.config.launch.activeInstallationId));
+        const ramMb = activeInst ? activeInst.ramMb : ((current.config && current.config.launch && current.config.launch.ramMb) || 2048);
+        const loaderVersion = activeInst
+          ? (activeInst.loaderVersion || null)
+          : ((current.config && current.config.launch && current.config.launch.loaderVersion) || null);
+
+        node.disabled = true;
+        try {
+          const blob = await Nexus.api.android.exportPack({
+            mcVersion,
+            loader,
+            loaderVersion,
+            profileName: `Pan-Android-${mcVersion}`,
+            ramMb,
+            gc: (evaluated && evaluated.jvm && evaluated.jvm.gc) || 'G1GC',
+            modIds,
+            optionsTxt: evaluated ? evaluated.optionsTxt : ''
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'launcher-mobile.zip';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          toast(t('msg.androidPackDownloaded', { mc: mcVersion, loader }));
+        } catch (error) {
+          toast(publicErrorMessage(error), 'error');
+        } finally {
+          node.disabled = false;
+        }
+        break;
+      }
+
       case 'start-tour':
         if (Nexus.tour && typeof Nexus.tour.start === 'function') {
           Nexus.tour.start(0);
@@ -2189,6 +2253,20 @@
       tourBtn.addEventListener('click', () => {
         if (Nexus.tour && typeof Nexus.tour.start === 'function') {
           Nexus.tour.start(0);
+        }
+      });
+    }
+
+    const pwaBtn = document.getElementById('btn-pwa-install');
+    if (pwaBtn) {
+      pwaBtn.addEventListener('click', async () => {
+        if (Nexus.pwa && typeof Nexus.pwa.promptInstall === 'function') {
+          const outcomeRes = await Nexus.pwa.promptInstall();
+          if (outcomeRes && outcomeRes.outcome === 'accepted') {
+            toast(t('msg.pwaInstalled'));
+          } else if (outcomeRes && outcomeRes.outcome === 'already-installed') {
+            toast(t('msg.pwaAlreadyInstalled'));
+          }
         }
       });
     }
@@ -2621,6 +2699,13 @@
       wireInstallationProgress();
       wireLaunchEvents();
       wireLoaderProgress();
+      if (Nexus.pwa && typeof Nexus.pwa.onChange === 'function') {
+        unsubscribers.push(Nexus.pwa.onChange(() => {
+          if (Nexus.router.current === 'settings' || Nexus.router.current === 'home') {
+            refresh();
+          }
+        }));
+      }
       const onViewChange = () => {
         const view = Nexus.router.current;
         const loader = loaderForView(view);

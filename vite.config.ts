@@ -12,18 +12,27 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['assets/pan-logo.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
+        includeAssets: [
+          'assets/pan-logo.png',
+          'apple-touch-icon.png',
+          'icon.svg',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         manifest: {
           id: '/',
           name: 'Pan Launcher',
           short_name: 'PanLauncher',
           description:
-            'Pan Launcher — Lanzador oficial de Minecraft Java Edition con instalaciones aisladas, cargadores y gestión de skins.',
+            'Pan Launcher — Lanzador oficial de Minecraft Java Edition con instalaciones aisladas, modo PvP competitivo, optimización FPS y soporte móvil Android.',
           theme_color: '#0c0907',
           background_color: '#0c0907',
           display: 'standalone',
+          orientation: 'any',
           start_url: '/',
           scope: '/',
+          categories: ['games', 'utilities'],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -51,7 +60,8 @@ export default defineConfig(() => {
           navigateFallback: null,
         },
         devOptions: {
-          enabled: false,
+          enabled: true,
+          type: 'module',
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

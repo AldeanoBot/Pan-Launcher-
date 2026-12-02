@@ -2522,6 +2522,12 @@ body.low-end-mode .installation-card {
   line-height: 1.45;
 }
 
+.download-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .guide-steps {
   display: grid;
   gap: 8px;
@@ -3545,4 +3551,92 @@ body.low-end-mode .installation-card {
   gap: 8px;
 }
 
+.pwa-guide-list li {
+  border-color: var(--accent-line);
+  background: rgba(240, 178, 58, 0.06);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (max-width: 767px) {
+  .toast-root {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .page {
+    gap: 16px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .panel-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .badge {
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .btn,
+  .loader-seg-btn,
+  .filter-chip,
+  .settings-tab {
+    min-height: 44px;
+  }
+
+  .btn-xs {
+    min-height: 36px;
+    padding: 6px 11px;
+  }
+
+  .field input[type="text"],
+  .field input[type="number"],
+  .field input[type="password"],
+  .field select,
+  .search-box input,
+  .player-name-input,
+  .loader-version-select,
+  .perf-loader-select {
+    font-size: 16px;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .settings-row .field {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .download-card-actions .btn,
+  .download-card-actions a {
+    flex: 1 1 160px;
+  }
+
+  .pan-modal {
+    max-height: 82dvh;
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-actions .btn-lg {
+    width: 100%;
+  }
+
+  .preset-row .btn {
+    flex: 1 1 calc(50% - 8px);
+  }
+}
 

@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
 import { build as viteBuild, createServer as createViteServer } from 'vite';
 import {
+  buildLinuxDesktopEntry,
+  buildLinuxReadmeTxt,
+  buildMacCommandWrapper,
+  buildMacReadmeTxt,
+  buildMacSelfContainedCommand,
   buildUnixSelfContainedSh,
   buildWindowsExe,
   buildWindowsGuidedCmd,
@@ -17,6 +22,13 @@ import {
   buildWindowsServerPs1,
   buildWindowsStartServerCmd,
 } from './src/utils/pcPackager';
+import {
+  buildAndroidInstallGuideHtml,
+  buildAndroidJvmArgs,
+  buildAndroidMobileTermuxSh,
+  buildAndroidPackReadme,
+  sanitizeArchiveEntryName,
+} from './src/utils/androidLogic';
 import {
   DefaultSkinAsset,
   PanLoaderCatalogItem,
@@ -625,6 +637,230 @@ async function startServer() {
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     next();
   });
+  const MODRINTH_SLUGS: Record<string, { slug: string; name: string }> = {
+    sodium: { slug: 'sodium', name: 'Sodium' },
+    lithium: { slug: 'lithium', name: 'Lithium' },
+    immediatelyfast: { slug: 'immediatelyfast', name: 'ImmediatelyFast' },
+    ferritecore: { slug: 'ferrite-core', name: 'FerriteCore' },
+    entityculling: { slug: 'entityculling', name: 'EntityCulling' },
+    modernfix: { slug: 'modernfix', name: 'ModernFix' },
+    moreculling: { slug: 'moreculling', name: 'MoreCulling' },
+    krypton: { slug: 'krypton', name: 'Krypton' },
+    c2me: { slug: 'c2me-fabric', name: 'C2ME' },
+    nvidium: { slug: 'nvidium', name: 'Nvidium' },
+    vulkanmod: { slug: 'vulkanmod', name: 'VulkanMod' },
+  };
+
+  interface ModrinthFileEntry {
+    id: string;
+    name: string;
+    filename: string;
+    url: string;
+    sha512: string;
+    sha1: string;
+    size: number;
+  }
+
+  async function resolveModsFromModrinth(
+    modIds: string[],
+    mcVersion: string,
+    loader: string
+  ): Promise<ModrinthFileEntry[]> {
+    const low = loader.toLowerCase();
+    if (low === 'vanilla') return [];
+    const loaderSlug =
+      low === 'neoforge'
+        ? 'neoforge'
+        : low === 'forge'
+          ? 'forge'
+          : low === 'quilt'
+            ? 'quilt'
+            : 'fabric';
+    const targets = modIds.filter((id) => MODRINTH_SLUGS[id]);
+    const results = await Promise.all(
+      targets.map(async (id): Promise<ModrinthFileEntry | null> => {
+        const meta = MODRINTH_SLUGS[id];
+        try {
+          const url = `https://api.modrinth.com/v2/project/${meta.slug}/version?game_versions=${encodeURIComponent(
+            JSON.stringify([mcVersion])
+          )}&loaders=${encodeURIComponent(JSON.stringify([loaderSlug]))}`;
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3500);
+          const resp = await fetch(url, {
+            headers: { 'User-Agent': 'PanLauncher/1.0 (https://pan-launcher.local)' },
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (!resp.ok) return null;
+          const versions = (await resp.json()) as Array<{
+            version_type?: string;
+            files?: Array<{
+              url: string;
+              filename: string;
+              primary?: boolean;
+              size?: number;
+              hashes?: { sha512?: string; sha1?: string };
+            }>;
+          }>;
+          if (!Array.isArray(versions) || versions.length === 0) return null;
+          const preferred = versions.find((v) => v.version_type === 'release') || versions[0];
+          const file = preferred.files?.find((f) => f.primary) || preferred.files?.[0];
+          if (!file?.url || !file?.filename) return null;
+          return {
+            id,
+            name: meta.name,
+            filename: file.filename,
+            url: file.url,
+            sha512: file.hashes?.sha512 || '',
+            sha1: file.hashes?.sha1 || '',
+            size: file.size || 0,
+          };
+        } catch {
+          return null;
+        }
+      })
+    );
+    return results.filter((r): r is ModrinthFileEntry => r !== null);
+  }
+
+  // Register Android pack exporter with larger payload cap before the global 1MB parser
+  app.post('/api/android/export-pack', express.json({ limit: '45mb' }), async (req, res) => {
+    try {
+      const body = req.body || {};
+      const rawMcVer = typeof body.mcVersion === 'string' ? body.mcVersion.trim() : '1.21.4';
+      if (!/^[A-Za-z0-9._+-]{1,64}$/.test(rawMcVer)) {
+        res.status(400).json({ error: 'Versión de Minecraft no válida' });
+        return;
+      }
+      const mcVersion = rawMcVer;
+      const rawLoader = typeof body.loader === 'string' ? body.loader.trim() : 'Fabric';
+      const allowedLoaders = new Set(['vanilla', 'fabric', 'forge', 'neoforge', 'quilt']);
+      if (!allowedLoaders.has(rawLoader.toLowerCase())) {
+        res.status(400).json({ error: 'Loader no válido' });
+        return;
+      }
+      const loader = rawLoader;
+      const loaderVersion = typeof body.loaderVersion === 'string' ? body.loaderVersion.trim().slice(0, 64) : null;
+      const lang = body.lang === 'en' ? 'en' : 'es';
+      const rawProfileName = typeof body.profileName === 'string' ? body.profileName : 'Pan Launcher Android';
+      const profileName = rawProfileName.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 80) || 'Pan Launcher Android';
+      const ramMb = typeof body.ramMb === 'number' && Number.isFinite(body.ramMb) ? body.ramMb : 2048;
+      const gc = typeof body.gc === 'string' ? body.gc : 'G1GC';
+      const optionsTxt = typeof body.optionsTxt === 'string' && body.optionsTxt.trim()
+        ? body.optionsTxt.slice(0, 65536)
+        : generateOptionsTxt(PRESET_VIDEO_MAP.pvp, INITIAL_PROFILES[0].network);
+
+      const rawModIds: unknown[] = Array.isArray(body.modIds) ? body.modIds : [];
+      const modIds = rawModIds.slice(0, 24).map((v) => String(v)).filter((id: string) => /^[a-z0-9_-]{1,40}$/i.test(id));
+      const resolvedModrinth = await resolveModsFromModrinth(modIds, mcVersion, loader);
+
+      const zip = new JSZip();
+      zip.folder('mods');
+      zip.folder('resourcepacks');
+
+      const addedModFiles: string[] = [];
+      const fallbackSlugs: string[] = [];
+
+      await Promise.all(
+        resolvedModrinth.map(async (entry) => {
+          const safeJar = sanitizeArchiveEntryName(entry.filename, '.jar');
+          try {
+            const parsedUrl = new URL(entry.url);
+            if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname.endsWith('modrinth.com')) {
+              fallbackSlugs.push(`${entry.name} (${safeJar})`);
+              return;
+            }
+            const resp = await fetchWithTimeout(entry.url, 'application/java-archive,application/octet-stream', 5500);
+            if (!resp.ok) {
+              fallbackSlugs.push(`${entry.name} (${safeJar})`);
+              return;
+            }
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.length < 4 || buf.length > 25 * 1024 * 1024 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+              fallbackSlugs.push(`${entry.name} (${safeJar})`);
+              return;
+            }
+            zip.file(`mods/${safeJar}`, buf);
+            addedModFiles.push(safeJar);
+          } catch {
+            fallbackSlugs.push(`${entry.name} (${safeJar})`);
+          }
+        })
+      );
+
+      const customMods = Array.isArray(body.customMods) ? body.customMods.slice(0, 32) : [];
+      for (const item of customMods) {
+        if (!item || typeof item !== 'object' || typeof item.dataBase64 !== 'string') continue;
+        const safeJar = sanitizeArchiveEntryName(item.filename, '.jar');
+        const buf = Buffer.from(item.dataBase64, 'base64');
+        if (buf.length >= 4 && buf.length <= 25 * 1024 * 1024 && buf[0] === 0x50 && buf[1] === 0x4b) {
+          zip.file(`mods/${safeJar}`, buf);
+          addedModFiles.push(safeJar);
+        }
+      }
+
+      const addedPackFiles: string[] = [];
+      const resourcePacks = Array.isArray(body.resourcePacks) ? body.resourcePacks.slice(0, 24) : [];
+      for (const item of resourcePacks) {
+        if (!item || typeof item !== 'object' || typeof item.dataBase64 !== 'string') continue;
+        const safeZip = sanitizeArchiveEntryName(item.filename, '.zip');
+        const buf = Buffer.from(item.dataBase64, 'base64');
+        if (buf.length >= 4 && buf.length <= 25 * 1024 * 1024 && buf[0] === 0x50 && buf[1] === 0x4b) {
+          zip.file(`resourcepacks/${safeZip}`, buf);
+          addedPackFiles.push(safeZip);
+        }
+      }
+
+      if (fallbackSlugs.length > 0 && resolvedModrinth.length > 0) {
+        zip.file(
+          'modrinth-fallback-links.json',
+          JSON.stringify(
+            resolvedModrinth.map((m) => ({ name: m.name, filename: m.filename, url: m.url })),
+            null,
+            2
+          )
+        );
+      }
+
+      const jvmArgsText = buildAndroidJvmArgs(ramMb, gc, mcVersion);
+      const readmeOpts = {
+        lang: lang as 'es' | 'en',
+        mcVersion,
+        loader,
+        loaderVersion,
+        profileName,
+        ramMb,
+        modFilenames: addedModFiles,
+        resourcePackFilenames: addedPackFiles,
+        modrinthSlugs: fallbackSlugs,
+      };
+      const readmeText = buildAndroidPackReadme(readmeOpts);
+      const installGuideHtml = buildAndroidInstallGuideHtml(readmeOpts);
+
+      try {
+        const { zipBuffer, version } = await getDistZipBundle();
+        zip.file('launcher-mobile/app.zip', zipBuffer);
+        zip.file('launcher-mobile-termux.sh', buildAndroidMobileTermuxSh(version), { unixPermissions: '755' });
+      } catch {
+        zip.file('launcher-mobile-termux.sh', buildAndroidMobileTermuxSh('1.0.0'), { unixPermissions: '755' });
+      }
+
+      zip.file('options.txt', optionsTxt);
+      zip.file('pan-jvm-args.txt', jvmArgsText);
+      zip.file('INSTALAR_EN_ANDROID.html', installGuideHtml);
+      zip.file('LEEME_LAUNCHER_MOBILE.txt', readmeText);
+
+      const archive = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="launcher-mobile.zip"');
+      res.send(archive);
+    } catch (err) {
+      console.error('Error building Android pack:', err);
+      res.status(500).json({ error: 'No se pudo generar launcher-mobile.zip para Android.' });
+    }
+  });
+
   app.use(express.json({ limit: '1mb' }));
   app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (err && typeof err === 'object' && 'type' in err) {
@@ -830,91 +1066,7 @@ async function startServer() {
     });
   });
 
-  const MODRINTH_SLUGS: Record<string, { slug: string; name: string }> = {
-    sodium: { slug: 'sodium', name: 'Sodium' },
-    lithium: { slug: 'lithium', name: 'Lithium' },
-    immediatelyfast: { slug: 'immediatelyfast', name: 'ImmediatelyFast' },
-    ferritecore: { slug: 'ferrite-core', name: 'FerriteCore' },
-    entityculling: { slug: 'entityculling', name: 'EntityCulling' },
-    modernfix: { slug: 'modernfix', name: 'ModernFix' },
-    moreculling: { slug: 'moreculling', name: 'MoreCulling' },
-    krypton: { slug: 'krypton', name: 'Krypton' },
-    c2me: { slug: 'c2me-fabric', name: 'C2ME' },
-    nvidium: { slug: 'nvidium', name: 'Nvidium' },
-    vulkanmod: { slug: 'vulkanmod', name: 'VulkanMod' },
-  };
-
-  interface ModrinthFileEntry {
-    id: string;
-    name: string;
-    filename: string;
-    url: string;
-    sha512: string;
-    sha1: string;
-    size: number;
-  }
-
-  async function resolveModsFromModrinth(
-    modIds: string[],
-    mcVersion: string,
-    loader: string
-  ): Promise<ModrinthFileEntry[]> {
-    const low = loader.toLowerCase();
-    if (low === 'vanilla') return [];
-    const loaderSlug =
-      low === 'neoforge'
-        ? 'neoforge'
-        : low === 'forge'
-          ? 'forge'
-          : low === 'quilt'
-            ? 'quilt'
-            : 'fabric';
-    const targets = modIds.filter((id) => MODRINTH_SLUGS[id]);
-    const results = await Promise.all(
-      targets.map(async (id): Promise<ModrinthFileEntry | null> => {
-        const meta = MODRINTH_SLUGS[id];
-        try {
-          const url = `https://api.modrinth.com/v2/project/${meta.slug}/version?game_versions=${encodeURIComponent(
-            JSON.stringify([mcVersion])
-          )}&loaders=${encodeURIComponent(JSON.stringify([loaderSlug]))}`;
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 3500);
-          const resp = await fetch(url, {
-            headers: { 'User-Agent': 'PanLauncher/1.0 (https://pan-launcher.local)' },
-            signal: controller.signal,
-          });
-          clearTimeout(timer);
-          if (!resp.ok) return null;
-          const versions = (await resp.json()) as Array<{
-            version_type?: string;
-            files?: Array<{
-              url: string;
-              filename: string;
-              primary?: boolean;
-              size?: number;
-              hashes?: { sha512?: string; sha1?: string };
-            }>;
-          }>;
-          if (!Array.isArray(versions) || versions.length === 0) return null;
-          const preferred = versions.find((v) => v.version_type === 'release') || versions[0];
-          const file = preferred.files?.find((f) => f.primary) || preferred.files?.[0];
-          if (!file?.url || !file?.filename) return null;
-          return {
-            id,
-            name: meta.name,
-            filename: file.filename,
-            url: file.url,
-            sha512: file.hashes?.sha512 || '',
-            sha1: file.hashes?.sha1 || '',
-            size: file.size || 0,
-          };
-        } catch {
-          return null;
-        }
-      })
-    );
-    return results.filter((r): r is ModrinthFileEntry => r !== null);
-  }
+  // Modrinth FPS resolver hoisted above Android export route
 
   app.post('/api/mc/resolve-mods', async (req, res) => {
     const rawModIds: unknown[] = Array.isArray(req.body?.modIds) ? req.body.modIds : [];
@@ -1096,20 +1248,135 @@ async function startServer() {
     return { version, zipBase64, zipBuffer, winExeBundleBuffer, winScriptBundleBuffer };
   }
 
+  let cachedAndroidStarterJars: { fetchedAt: number; jars: Array<{ filename: string; buf: Buffer }>; slugs: string[] } | null = null;
+
   app.get('/api/pc/download-app', async (req, res) => {
     try {
-      const os = req.query.os === 'unix' ? 'unix' : 'windows';
-      const format = typeof req.query.format === 'string' ? req.query.format : 'exe';
-      const { version, zipBase64, winExeBundleBuffer, winScriptBundleBuffer } = await getDistZipBundle();
+      const rawOs = String(req.query.os || 'windows').toLowerCase();
+      const osTarget =
+        rawOs === 'mac' || rawOs === 'macos' || rawOs === 'darwin'
+          ? 'mac'
+          : rawOs === 'linux' || rawOs === 'unix'
+            ? 'linux'
+            : rawOs === 'android' || rawOs === 'mobile'
+              ? 'android'
+              : 'windows';
+      const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'exe';
       res.setHeader('Cache-Control', 'no-store');
-      if (os === 'unix') {
+      if (osTarget === 'android') {
+        const lang = req.query.lang === 'en' ? 'en' : 'es';
+        const starterZip = new JSZip();
+        starterZip.folder('mods');
+        starterZip.folder('resourcepacks');
+
+        const addedStarterMods: string[] = [];
+        let fallbackSlugs: string[] = [];
+        try {
+          if (!cachedAndroidStarterJars || Date.now() - cachedAndroidStarterJars.fetchedAt > 15 * 60 * 1000) {
+            const starterEntries = await Promise.race([
+              resolveModsFromModrinth(['sodium', 'lithium', 'ferritecore'], '1.21.4', 'Fabric'),
+              new Promise<ModrinthFileEntry[]>((resolve) => setTimeout(() => resolve([]), 2600)),
+            ]);
+            const jars: Array<{ filename: string; buf: Buffer }> = [];
+            const slugs: string[] = [];
+            await Promise.all(
+              starterEntries.map(async (entry) => {
+                const safeJar = sanitizeArchiveEntryName(entry.filename, '.jar');
+                try {
+                  const parsedUrl = new URL(entry.url);
+                  if (parsedUrl.protocol !== 'https:' || !parsedUrl.hostname.endsWith('modrinth.com')) return;
+                  const jarResp = await fetchWithTimeout(entry.url, 'application/java-archive,application/octet-stream', 3000);
+                  if (!jarResp.ok) {
+                    slugs.push(`${entry.name} (${safeJar})`);
+                    return;
+                  }
+                  const jarBuf = Buffer.from(await jarResp.arrayBuffer());
+                  if (jarBuf.length >= 4 && jarBuf.length <= 25 * 1024 * 1024 && jarBuf[0] === 0x50 && jarBuf[1] === 0x4b) {
+                    jars.push({ filename: safeJar, buf: jarBuf });
+                  }
+                } catch {
+                  slugs.push(`${entry.name} (${safeJar})`);
+                }
+              })
+            );
+            cachedAndroidStarterJars = { fetchedAt: Date.now(), jars, slugs };
+          }
+          for (const item of cachedAndroidStarterJars.jars) {
+            starterZip.file(`mods/${item.filename}`, item.buf);
+            addedStarterMods.push(item.filename);
+          }
+          fallbackSlugs = cachedAndroidStarterJars.slugs;
+        } catch {
+          // Proceed cleanly without starter mods if Modrinth is unreachable
+        }
+
+        const readmeOpts = {
+          lang: lang as 'es' | 'en',
+          mcVersion: '1.21.4',
+          loader: 'Fabric',
+          profileName: 'Pan Launcher Mobile (launcher-mobile)',
+          ramMb: 2048,
+          modFilenames: addedStarterMods,
+          resourcePackFilenames: [],
+          modrinthSlugs: fallbackSlugs,
+        };
+        starterZip.file('options.txt', generateOptionsTxt(PRESET_VIDEO_MAP.pvp, INITIAL_PROFILES[0].network));
+        starterZip.file('pan-jvm-args.txt', buildAndroidJvmArgs(2048, 'G1GC', '1.21.4'));
+        starterZip.file('INSTALAR_EN_ANDROID.html', buildAndroidInstallGuideHtml(readmeOpts));
+        starterZip.file('LEEME_LAUNCHER_MOBILE.txt', buildAndroidPackReadme(readmeOpts));
+
+        try {
+          const { zipBuffer, version } = await getDistZipBundle();
+          starterZip.file('launcher-mobile/app.zip', zipBuffer);
+          starterZip.file('launcher-mobile-termux.sh', buildAndroidMobileTermuxSh(version), { unixPermissions: '755' });
+        } catch {
+          starterZip.file('launcher-mobile-termux.sh', buildAndroidMobileTermuxSh('1.0.0'), { unixPermissions: '755' });
+        }
+
+        const buf = await starterZip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', 'attachment; filename="launcher-mobile.zip"');
+        res.send(buf);
+        return;
+      }
+
+      const { version, zipBase64, winExeBundleBuffer, winScriptBundleBuffer } = await getDistZipBundle();
+      if (osTarget === 'mac') {
+        if (format === 'command') {
+          const cmdScript = buildMacSelfContainedCommand(zipBase64, version);
+          res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+          res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher.command"');
+          res.send(cmdScript);
+          return;
+        }
+        const script = buildUnixSelfContainedSh(zipBase64, version);
+        if (format === 'sh') {
+          res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
+          res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher.sh"');
+          res.send(script);
+          return;
+        }
+        const pkg = new JSZip();
+        pkg.file('Pan-Launcher.command', buildMacCommandWrapper(), { unixPermissions: '755' });
+        pkg.file('Pan-launcher.sh', script, { unixPermissions: '755' });
+        pkg.file('LEEME_MACOS.txt', buildMacReadmeTxt());
+        const buf = await pkg.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-macOS.zip"');
+        res.send(buf);
+        return;
+      }
+
+      if (osTarget === 'linux') {
         const script = buildUnixSelfContainedSh(zipBase64, version);
         if (format === 'zip') {
           const pkg = new JSZip();
           pkg.file('Pan-launcher.sh', script, { unixPermissions: '755' });
+          pkg.file('pan-launcher.desktop', buildLinuxDesktopEntry(), { unixPermissions: '755' });
+          pkg.file('LEEME_LINUX.txt', buildLinuxReadmeTxt());
           const buf = await pkg.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
           res.setHeader('Content-Type', 'application/zip');
-          res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-MacLinux.zip"');
+          res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-Linux.zip"');
           res.send(buf);
           return;
         }

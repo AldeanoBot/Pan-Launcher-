@@ -70,6 +70,8 @@
   }
 
   function installerDownloadPanel() {
+    const isStandalone = Boolean(Nexus.pwa && typeof Nexus.pwa.isStandalone === 'function' && Nexus.pwa.isStandalone());
+    const lang = (Nexus.i18n && Nexus.i18n.getLang && Nexus.i18n.getLang() === 'en') ? 'en' : 'es';
     return `
       <section class="panel" id="descargar-pc">
         <div class="panel-head">
@@ -77,7 +79,7 @@
             <h3>${escapeHtml(t('settings.dlTitle'))}</h3>
             <p>${escapeHtml(t('settings.dlSub'))}</p>
           </div>
-          <span class="badge badge-release">Windows + Linux</span>
+          <span class="badge badge-release">Windows · Mac · Linux · launcher-mobile</span>
         </div>
         <div class="download-grid">
           <article class="download-card download-card-primary">
@@ -88,26 +90,40 @@
               </div>
               <p>${t('settings.dlWinZipDesc')}</p>
             </div>
-            <a class="btn btn-primary btn-sm"
-               href="/api/pc/download-app?os=windows&format=zip"
-               download="Pan-launcher-Windows.zip">
-              <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinZipBtn'))}
-            </a>
+            <div class="download-card-actions">
+              <a class="btn btn-primary btn-sm"
+                 href="/api/pc/download-app?os=windows&format=zip"
+                 download="Pan-launcher-Windows.zip">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinZipBtn'))}
+              </a>
+              <a class="btn btn-outline-accent btn-sm"
+                 href="/api/pc/download-app?os=windows&format=exe"
+                 download="Pan-launcher-Setup.exe">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinExeBtn'))}
+              </a>
+            </div>
           </article>
 
           <article class="download-card">
             <div>
               <div class="download-card-head">
-                <strong>${escapeHtml(t('settings.dlWinExeTitle'))}</strong>
-                <span class="badge">${escapeHtml(t('settings.dlNoBlockBadge'))}</span>
+                <strong>${escapeHtml(t('settings.dlMacTitle'))}</strong>
+                <span class="badge badge-release">${escapeHtml(t('settings.dlMacBadge'))}</span>
               </div>
-              <p>${t('settings.dlWinExeDesc')}</p>
+              <p>${t('settings.dlMacDesc')}</p>
             </div>
-            <a class="btn btn-outline-accent btn-sm"
-               href="/api/pc/download-app?os=windows&format=exe"
-               download="Pan-launcher-Setup.exe">
-              <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinExeBtn'))}
-            </a>
+            <div class="download-card-actions">
+              <a class="btn btn-outline-accent btn-sm"
+                 href="/api/pc/download-app?os=mac&format=zip"
+                 download="Pan-launcher-macOS.zip">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlMacZipBtn'))}
+              </a>
+              <a class="btn btn-sm"
+                 href="/api/pc/download-app?os=mac&format=command"
+                 download="Pan-Launcher.command">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlMacCmdBtn'))}
+              </a>
+            </div>
           </article>
 
           <article class="download-card">
@@ -116,34 +132,51 @@
                 <strong>${escapeHtml(t('settings.dlLinuxShTitle'))}</strong>
                 <span class="badge badge-release">Ubuntu / Arch / Fedora</span>
               </div>
-              <p>${escapeHtml(t('settings.dlLinuxShDesc'))}</p>
+              <p>${t('settings.dlLinuxShDesc')}</p>
             </div>
-            <a class="btn btn-outline-accent btn-sm"
-               href="/api/pc/download-app?os=unix"
-               download="Pan-launcher.sh">
-              <span data-icon="download"></span> ${escapeHtml(t('settings.dlLinuxShBtn'))}
-            </a>
+            <div class="download-card-actions">
+              <a class="btn btn-outline-accent btn-sm"
+                 href="/api/pc/download-app?os=linux"
+                 download="Pan-launcher.sh">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlLinuxShBtn'))}
+              </a>
+              <a class="btn btn-sm"
+                 href="/api/pc/download-app?os=linux&format=zip"
+                 download="Pan-launcher-Linux.zip">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlLinuxZipBtn'))}
+              </a>
+            </div>
           </article>
 
-          <article class="download-card">
+          <article class="download-card download-card-primary">
             <div>
               <div class="download-card-head">
-                <strong>${escapeHtml(t('settings.dlLinuxZipTitle'))}</strong>
-                <span class="badge">${escapeHtml(t('settings.dlZipBadge'))}</span>
+                <strong>${escapeHtml(t('settings.dlAndroidPackTitle'))}</strong>
+                <span class="badge badge-release">${escapeHtml(t('settings.dlAndroidPackBadge'))}</span>
               </div>
-              <p>${t('settings.dlLinuxZipDesc')}</p>
+              <p>${t('settings.dlAndroidPackDesc')}</p>
             </div>
-            <a class="btn btn-sm"
-               href="/api/pc/download-app?os=unix&format=zip"
-               download="Pan-launcher-MacLinux.zip">
-              <span data-icon="download"></span> ${escapeHtml(t('settings.dlLinuxZipBtn'))}
-            </a>
+            <div class="download-card-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-action="android-export-pack">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlAndroidPackBtn'))}
+              </button>
+              <a class="btn btn-outline-accent btn-sm"
+                 href="/api/pc/download-app?os=android&lang=${lang}"
+                 download="launcher-mobile.zip">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlAndroidStarterBtn'))}
+              </a>
+              <button type="button" class="btn btn-sm" data-action="pwa-install" ${isStandalone ? 'disabled' : ''}>
+                <span data-icon="smartphone"></span> ${escapeHtml(isStandalone ? t('settings.dlAndroidPwaInstalled') : t('settings.dlAndroidPwaBtn'))}
+              </button>
+            </div>
           </article>
         </div>
 
         <div class="guide-steps">
           <div>${t('settings.guideWin')}</div>
+          <div>${t('settings.guideMac')}</div>
           <div>${t('settings.guideLinux')}</div>
+          <div>${t('settings.guideAndroid')}</div>
           <div>${t('settings.guideWeb')}</div>
         </div>
       </section>`;

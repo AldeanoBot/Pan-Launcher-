@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  buildLinuxDesktopEntry,
+  buildLinuxReadmeTxt,
+  buildMacCommandWrapper,
+  buildMacReadmeTxt,
+  buildMacSelfContainedCommand,
   buildUnixLocalServerPy,
   buildUnixSelfContainedSh,
   buildWindowsExe,
@@ -170,18 +175,33 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(decodedRunPs1, /Pan-launcher\.lnk/);
 });
 
-test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepacks normalization, CORS, and SSRF protection', () => {
+test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 backend and pass bash -n + py_compile', () => {
   const fakeZipB64 = Buffer.from('PK_MOCK_ZIP').toString('base64');
   const sh = buildUnixSelfContainedSh(fakeZipB64, '2.0.1');
+  const macCmdWrapper = buildMacCommandWrapper();
+  const macCmdSelf = buildMacSelfContainedCommand(fakeZipB64, '2.0.1');
+  const macReadme = buildMacReadmeTxt();
+  const linuxDesktop = buildLinuxDesktopEntry();
+  const linuxReadme = buildLinuxReadmeTxt();
 
   assert.match(sh, /^#!\/usr\/bin\/env bash/);
   assert.match(sh, /127\.0\.0\.1/);
+  assert.match(sh, /pan_health_check/);
   assert.match(sh, /__PAN_SERVER_PY_B64__/);
   assert.match(sh, /__PAN_ZIP_B64__/);
   assert.ok(sh.includes(fakeZipB64));
+  assert.match(macCmdWrapper, /Pan-launcher\.sh/);
+  assert.match(macCmdSelf, /com\.apple\.quarantine/);
+  assert.match(macReadme, /-XstartOnFirstThread/);
+  assert.match(linuxDesktop, /Type=Application/);
+  assert.match(linuxReadme, /chmod \+x Pan-launcher\.sh/);
 
   const serverPy = buildUnixLocalServerPy();
   assert.match(serverPy, /"canLaunchJava": True, "resourcePacks": True/);
+  assert.match(serverPy, /"pan-launcher-macos" if sys\.platform == "darwin" else "pan-launcher-linux"/);
+  assert.match(serverPy, /-XstartOnFirstThread/);
+  assert.match(serverPy, /"natives-osx"/);
+  assert.match(serverPy, /Library\/Application Support\/minecraft/);
   assert.match(serverPy, /api\/local\/launch/);
   assert.match(serverPy, /api\/local\/stop/);
   assert.match(serverPy, /api\/local\/hide-ui/);
@@ -231,10 +251,16 @@ test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepac
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pan-unix-test-'));
   try {
     const shFile = path.join(tmpDir, 'Pan-launcher.sh');
+    const macWrapFile = path.join(tmpDir, 'Pan-Launcher-wrap.command');
+    const macSelfFile = path.join(tmpDir, 'Pan-Launcher-self.command');
     const pyFile = path.join(tmpDir, 'server.py');
     fs.writeFileSync(shFile, sh, 'utf8');
+    fs.writeFileSync(macWrapFile, macCmdWrapper, 'utf8');
+    fs.writeFileSync(macSelfFile, macCmdSelf, 'utf8');
     fs.writeFileSync(pyFile, serverPy, 'utf8');
     execFileSync('bash', ['-n', shFile]);
+    execFileSync('bash', ['-n', macWrapFile]);
+    execFileSync('bash', ['-n', macSelfFile]);
     execFileSync('python3', ['-m', 'py_compile', pyFile]);
 
     // Execute generated Python resource pack helpers against real files to verify runtime behavior
@@ -285,3 +311,4 @@ test('buildUnixSelfContainedSh embeds hardened Python 3 backend with resourcepac
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+

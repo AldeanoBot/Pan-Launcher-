@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pan Launcher</title>
   <meta
     name="description"
@@ -15,12 +15,17 @@
   >
   <meta property="og:type" content="website">
   <meta name="theme-color" content="#0c0907">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PanLauncher">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   >
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="icon" type="image/png" href="/assets/pan-logo.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles/base.css">
@@ -86,10 +91,20 @@
     <div class="workspace">
       <header class="topbar">
         <div class="topbar-heading">
-          <span class="eyebrow">PAN LAUNCHER</span>
-          <h1 id="view-title">Inicio</h1>
+          <img class="topbar-brand-mobile" src="/assets/pan-logo.png" alt="Pan Launcher">
+          <div class="topbar-heading-text">
+            <span class="eyebrow">PAN LAUNCHER</span>
+            <h1 id="view-title">Inicio</h1>
+          </div>
         </div>
         <div class="topbar-status">
+          <span class="pwa-offline-pill" id="pwa-offline-pill" hidden data-i18n="pwa.offlineBadge">Sin conexión</span>
+          <button type="button" class="btn btn-xs btn-outline-accent topbar-pwa-btn" id="btn-pwa-install" hidden
+                  aria-label="Instalar App Móvil" title="Instalar en Android / Móvil"
+                  data-i18n-aria="pwa.installAria" data-i18n-title="pwa.installTitle">
+            <span data-icon="smartphone"></span>
+            <span class="topbar-pwa-label" data-i18n="pwa.installBtn">Instalar App</span>
+          </button>
           <button type="button" class="btn btn-xs topbar-lang-btn" id="btn-lang-switch"
                   title="Cambiar idioma (Español / English)" aria-label="Cambiar idioma (Español / English)"
                   data-i18n-title="shell.langSwitchTitle" data-i18n-aria="shell.langSwitchTitle">
@@ -138,6 +153,7 @@
   <script defer src="/js/views/settings.js"></script>
   <script defer src="/js/router.js"></script>
   <script defer src="/js/tour.js"></script>
+  <script defer src="/js/pwa.js"></script>
   <script defer src="/js/app.js"></script>
 </body>
 </html>
