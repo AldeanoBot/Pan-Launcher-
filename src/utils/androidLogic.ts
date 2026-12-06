@@ -83,7 +83,7 @@ export function buildAndroidPackReadme(opts: AndroidPackReadmeOptions): string {
   const mc = String(opts.mcVersion || '1.21.4').trim();
   const loader = String(opts.loader || 'Fabric').trim();
   const loaderVer = opts.loaderVersion ? ` (${opts.loaderVersion})` : '';
-  const profile = String(opts.profileName || 'Pan Launcher Mobile').trim();
+  const profile = String(opts.profileName || 'Pan-Launcher Mobile').trim();
   const ramMb = Number.isFinite(opts.ramMb) ? Math.trunc(Number(opts.ramMb)) : 2048;
   const mods = Array.isArray(opts.modFilenames) ? opts.modFilenames : [];
   const packs = Array.isArray(opts.resourcePackFilenames) ? opts.resourcePackFilenames : [];
@@ -101,7 +101,7 @@ export function buildAndroidPackReadme(opts: AndroidPackReadmeOptions): string {
 
   if (lang === 'en') {
     return [
-      'PAN LAUNCHER — LAUNCHER-MOBILE FOR ANDROID',
+      'PAN-LAUNCHER — LAUNCHER-MOBILE FOR ANDROID',
       '==========================================',
       `Profile: ${profile}`,
       `Target Version: Minecraft ${mc} · Loader: ${loader}${loaderVer}`,
@@ -146,7 +146,7 @@ export function buildAndroidPackReadme(opts: AndroidPackReadmeOptions): string {
   }
 
   return [
-    'PAN LAUNCHER — LAUNCHER-MOBILE PARA ANDROID',
+    'PAN-LAUNCHER — LAUNCHER-MOBILE PARA ANDROID',
     '===========================================',
     `Perfil: ${profile}`,
     `Versión objetivo: Minecraft ${mc} · Cargador: ${loader}${loaderVer}`,
@@ -227,7 +227,7 @@ export function buildAndroidMobileTermuxSh(buildVersion = '1.0.0'): string {
     'fi',
     '',
     'echo "================================================"',
-    'echo " Pan Launcher Mobile (launcher-mobile)"',
+    'echo " Pan-Launcher Mobile (launcher-mobile)"',
     'echo " Web local: ${URL}"',
     'echo " Mods incluidos: ${SCRIPT_DIR}/mods"',
     'echo " Resource Packs: ${SCRIPT_DIR}/resourcepacks"',
@@ -272,7 +272,7 @@ export function buildAndroidInstallGuideHtml(opts: AndroidPackReadmeOptions): st
   const mc = String(opts.mcVersion || '1.21.4').trim();
   const loader = String(opts.loader || 'Fabric').trim();
   const loaderVer = opts.loaderVersion ? ` ${opts.loaderVersion}` : '';
-  const profile = String(opts.profileName || 'Pan Launcher Mobile').trim();
+  const profile = String(opts.profileName || 'Pan-Launcher Mobile').trim();
   const ramMb = Number.isFinite(opts.ramMb) ? Math.min(4096, Math.max(1024, Math.trunc(Number(opts.ramMb)))) : 2048;
   const mods = Array.isArray(opts.modFilenames) ? opts.modFilenames : [];
   const packs = Array.isArray(opts.resourcePackFilenames) ? opts.resourcePackFilenames : [];
@@ -293,7 +293,7 @@ export function buildAndroidInstallGuideHtml(opts: AndroidPackReadmeOptions): st
     '<head>',
     '  <meta charset="utf-8">',
     '  <meta name="viewport" content="width=device-width, initial-scale=1">',
-    `  <title>${isEn ? 'Pan Launcher Mobile — Android Setup' : 'Pan Launcher Mobile — Guía Android'}</title>`,
+    `  <title>${isEn ? 'Pan-Launcher Mobile — Android Setup' : 'Pan-Launcher Mobile — Guía Android'}</title>`,
     '  <style>',
     '    body{margin:0;padding:18px;background:#0c0907;color:#f7efe4;font-family:system-ui,-apple-system,sans-serif;line-height:1.55}',
     '    .wrap{max-width:680px;margin:0 auto;display:grid;gap:14px}',
@@ -313,7 +313,7 @@ export function buildAndroidInstallGuideHtml(opts: AndroidPackReadmeOptions): st
     '<body>',
     '  <main class="wrap">',
     '    <section class="card">',
-    '      <span class="pill">PAN LAUNCHER · LAUNCHER-MOBILE</span>',
+    '      <span class="pill">PAN-LAUNCHER · LAUNCHER-MOBILE</span>',
     `      <h1>${esc(profile)}</h1>`,
     `      <p>${isEn ? 'Everything inside this launcher-mobile package is configured for Android Minecraft Java.' : 'Todo dentro de este paquete launcher-mobile está preparado para jugar Minecraft Java en Android.'}</p>`,
     '      <div class="meta">',
@@ -346,12 +346,38 @@ export function buildAndroidInstallGuideHtml(opts: AndroidPackReadmeOptions): st
     `      <h2>${isEn ? '3. JVM Arguments & Optional Termux UI' : '3. Flags JVM y Modo Termux (opcional)'}</h2>`,
     `      <p>${isEn ? 'Paste these safe mobile JVM flags into launcher settings:' : 'Pega estos flags móviles seguros en Ajustes JVM de tu launcher Android:'}</p>`,
     `      <pre>${esc(jvmArgs)}</pre>`,
-    `      <p style="margin-top:10px">${isEn ? 'Or run the offline Pan Launcher Mobile web UI inside Termux:' : 'O abre la interfaz offline de Pan Launcher Mobile en Termux ejecutando:'}</p>`,
+    `      <p style="margin-top:10px">${isEn ? 'Or run the offline Pan-Launcher Mobile web UI inside Termux:' : 'O abre la interfaz offline de Pan-Launcher Mobile en Termux ejecutando:'}</p>`,
     '      <pre>bash launcher-mobile-termux.sh</pre>',
     '    </section>',
     '  </main>',
     '</body>',
     '</html>',
   ].join('\n');
+}
+
+export function validateApkExternalUrl(raw: string | undefined | null): string | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) return null;
+  const isLocalHttp =
+    parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost');
+  if (parsed.protocol !== 'https:' && !isLocalHttp) return null;
+  if (!parsed.pathname.toLowerCase().endsWith('.apk')) return null;
+  return parsed.toString();
+}
+
+export function isValidApkArchive(buf: Buffer | Uint8Array | null | undefined): boolean {
+  if (!buf || buf.length < 22) return false;
+  if (buf[0] !== 0x50 || buf[1] !== 0x4b || buf[2] !== 0x03 || buf[3] !== 0x04) {
+    return false;
+  }
+  const view = Buffer.isBuffer(buf) ? buf : Buffer.from(buf.buffer, buf.byteOffset, buf.byteLength);
+  return view.includes('AndroidManifest.xml');
 }
 

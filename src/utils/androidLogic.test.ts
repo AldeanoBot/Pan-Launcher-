@@ -10,7 +10,9 @@ import {
   buildAndroidMobileTermuxSh,
   buildAndroidPackReadme,
   detectDevicePlatform,
+  isValidApkArchive,
   sanitizeArchiveEntryName,
+  validateApkExternalUrl,
 } from './androidLogic';
 
 test('detectDevicePlatform distinguishes Android phone, tablet, iOS, and desktop', () => {
@@ -115,4 +117,22 @@ test('buildAndroidPackReadme and HTML/Termux helpers output valid launcher-mobil
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('validateApkExternalUrl and isValidApkArchive validate real HTTPS APK URLs and ZIP headers', () => {
+  assert.equal(
+    validateApkExternalUrl('https://github.com/user/pan-launcher/releases/latest/download/launcher-mobile.apk'),
+    'https://github.com/user/pan-launcher/releases/latest/download/launcher-mobile.apk'
+  );
+  assert.equal(validateApkExternalUrl('javascript:alert(1)'), null);
+  assert.equal(validateApkExternalUrl('http://evil.example.com/launcher-mobile.apk'), null);
+  assert.equal(validateApkExternalUrl('https://user:pass@example.com/launcher-mobile.apk'), null);
+  assert.equal(validateApkExternalUrl('https://example.com/launcher-mobile.zip'), null);
+
+  const fakeZip = Buffer.from('PK\x03\x04\x14\x00\x00\x00random.txt..........', 'binary');
+  assert.equal(isValidApkArchive(fakeZip), false);
+
+  const validApkStub = Buffer.from('PK\x03\x04\x14\x00\x00\x00AndroidManifest.xml...', 'binary');
+  assert.equal(isValidApkArchive(validApkStub), true);
+});
+
 

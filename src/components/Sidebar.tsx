@@ -41,20 +41,12 @@ export function Sidebar({
       <div>
         {/* Brand Wordmark */}
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[#1E242E]">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M12 2L20 6.5V17.5L12 22L4 17.5V6.5L12 2Z"
-                stroke="#10B981"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-              <path d="M12 22V12M12 12L20 6.5M12 12L4 6.5" stroke="#10B981" strokeWidth="1.75" />
-            </svg>
+          <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0 overflow-hidden">
+            <img src="/assets/pan-logo.png" alt="Logo Pan-Launcher" className="w-7 h-7 object-contain" />
           </div>
           <div className="min-w-0">
             <span className="font-display font-bold text-lg tracking-tight text-white block leading-none">
-              Pan-launcher
+              Pan-Launcher
             </span>
           </div>
         </div>

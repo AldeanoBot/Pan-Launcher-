@@ -203,7 +203,7 @@
             </button>
             <a class="btn btn-sm btn-outline-accent"
                href="/api/pc/download-app?os=windows&format=zip"
-               download="Pan-launcher-Windows.zip">
+               download="Pan-Launcher-Windows.zip">
               <span data-icon="download"></span> ${escapeHtml(t('rpack.legacyBannerBtn'))}
             </a>
           </div>
@@ -221,7 +221,7 @@
             </button>
             <a class="btn btn-sm"
                href="/api/pc/download-app?os=windows&format=zip"
-               download="Pan-launcher-Windows.zip">
+               download="Pan-Launcher-Windows.zip">
               <span data-icon="download"></span> ${escapeHtml(t('rpack.legacyBannerBtn'))}
             </a>
           </div>

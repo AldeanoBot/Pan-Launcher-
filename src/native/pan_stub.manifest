@@ -6,7 +6,7 @@
     name="PanLauncher.Setup"
     type="win32"
   />
-  <description>Instalador oficial de Pan-launcher para Windows</description>
+  <description>Instalador oficial de Pan-Launcher para Windows</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

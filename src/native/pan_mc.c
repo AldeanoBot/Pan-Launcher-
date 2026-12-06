@@ -3311,7 +3311,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     snprintf(buf, sizeof(buf), "-Dio.netty.native.workdir=%s\\netty", natives_utf8);
     strlist_add(&all_args, buf);
   }
-  strlist_add(&all_args, "-Dminecraft.launcher.brand=Pan-launcher");
+  strlist_add(&all_args, "-Dminecraft.launcher.brand=Pan-Launcher");
   strlist_add(&all_args, "-Dminecraft.launcher.version=2.3");
 
   const PanJsonValue* mc_jvm = pan_json_get(pan_json_get(mc_json, "arguments"), "jvm");
@@ -3340,7 +3340,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           str_replace_all(item, "${natives_directory}", natives_utf8, b1, 8192);
           str_replace_all(b1, "${library_directory}", libs_utf8, b2, 8192);
           str_replace_all(b2, "${classpath_separator}", ";", b1, 8192);
-          str_replace_all(b1, "${launcher_name}", "Pan-launcher", b2, 8192);
+          str_replace_all(b1, "${launcher_name}", "Pan-Launcher", b2, 8192);
           str_replace_all(b2, "${launcher_version}", "2.3", b1, 8192);
           str_replace_all(b1, "${version_name}", version_name, b2, 8192);
           if (b2[0]) strlist_add(&all_args, b2);
@@ -3360,7 +3360,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       str_replace_all(ej, "${natives_directory}", natives_utf8, b1, 8192);
       str_replace_all(b1, "${library_directory}", libs_utf8, b2, 8192);
       str_replace_all(b2, "${classpath_separator}", ";", b1, 8192);
-      str_replace_all(b1, "${launcher_name}", "Pan-launcher", b2, 8192);
+      str_replace_all(b1, "${launcher_name}", "Pan-Launcher", b2, 8192);
       str_replace_all(b2, "${launcher_version}", "2.3", b1, 8192);
       str_replace_all(b1, "${version_name}", version_name, b2, 8192);
       if (b2[0]) strlist_add(&all_args, b2);
@@ -3445,7 +3445,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     str_replace_all(b, "${clientid}", "0", a, sizeof(a));
     str_replace_all(a, "${auth_xuid}", "0", b, sizeof(b));
     str_replace_all(b, "${user_type}", "legacy", a, sizeof(a));
-    str_replace_all(a, "${version_type}", "Pan-launcher", b, sizeof(b));
+    str_replace_all(a, "${version_type}", "Pan-Launcher", b, sizeof(b));
     str_replace_all(b, "${user_properties}", "{}", a, sizeof(a));
     strlist_add(&all_args, a);
   }

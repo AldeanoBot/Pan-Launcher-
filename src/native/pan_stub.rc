@@ -16,13 +16,13 @@ BEGIN
   BEGIN
     BLOCK "0c0a04b0"
     BEGIN
-      VALUE "CompanyName", "Pan-launcher"
-      VALUE "FileDescription", "Asistente de instalacion de Pan-launcher"
+      VALUE "CompanyName", "Pan-Launcher"
+      VALUE "FileDescription", "Asistente de instalacion de Pan-Launcher"
       VALUE "FileVersion", "2.2.0.0"
-      VALUE "InternalName", "Pan-launcher-Setup"
-      VALUE "LegalCopyright", "Pan-launcher"
-      VALUE "OriginalFilename", "Pan-launcher-Setup.exe"
-      VALUE "ProductName", "Pan-launcher"
+      VALUE "InternalName", "Pan-Launcher-Setup"
+      VALUE "LegalCopyright", "Pan-Launcher"
+      VALUE "OriginalFilename", "Pan-Launcher-Setup.exe"
+      VALUE "ProductName", "Pan-Launcher"
       VALUE "ProductVersion", "2.2.0.0"
     END
   END

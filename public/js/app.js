@@ -1957,7 +1957,7 @@
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = `Pan-launcher-${mcVersion.replace(/[^a-zA-Z0-9._-]/g, '')}.mrpack`;
+          link.download = `Pan-Launcher-${mcVersion.replace(/[^a-zA-Z0-9._-]/g, '')}.mrpack`;
           document.body.appendChild(link);
           link.click();
           link.remove();
@@ -2194,14 +2194,30 @@
             modIds,
             optionsTxt: evaluated ? evaluated.optionsTxt : ''
           });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = 'launcher-mobile.zip';
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          let savedNatively = false;
+          if (window.PanAndroidApp && typeof window.PanAndroidApp.saveDownloadsFile === 'function') {
+            try {
+              const bytes = new Uint8Array(await blob.arrayBuffer());
+              let bin = '';
+              const chunk = 0x8000;
+              for (let i = 0; i < bytes.length; i += chunk) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+              }
+              savedNatively = Boolean(window.PanAndroidApp.saveDownloadsFile('launcher-mobile.zip', btoa(bin)));
+            } catch {
+              savedNatively = false;
+            }
+          }
+          if (!savedNatively) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'launcher-mobile.zip';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
           toast(t('msg.androidPackDownloaded', { mc: mcVersion, loader }));
         } catch (error) {
           toast(publicErrorMessage(error), 'error');
@@ -2679,6 +2695,7 @@
           error: '',
           stale: false
         },
+        apkStatus: { available: false, source: 'none', filename: 'launcher-mobile.apk', downloadUrl: null },
         ui: { search: '', filter: 'all', sort: 'newest', limit: lowEndPageSize('versions') }
       };
 
@@ -2738,6 +2755,23 @@
           try { dispose(); } catch { /* La ventana ya se está cerrando. */ }
         }
       }, { once: true });
+      const refreshApkStatus = () => {
+        if (!window.location || window.location.hostname === 'appassets.androidplatform.net') {
+          return Promise.resolve();
+        }
+        return fetch('/api/pc/apk-status', { cache: 'no-store' })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!data || !Nexus.state) return;
+            const prev = Nexus.state.apkStatus && Nexus.state.apkStatus.available;
+            Nexus.state.apkStatus = data;
+            if (Boolean(data.available) !== Boolean(prev) && Nexus.router.current === 'settings') {
+              refresh();
+            }
+          })
+          .catch(() => {});
+      };
+      refreshApkStatus();
       refreshLaunchPreflight().catch(() => {});
       ensureDirectLoaderCatalog(false).catch(() => {});
       updateShell();

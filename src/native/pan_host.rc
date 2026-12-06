@@ -16,13 +16,13 @@ BEGIN
   BEGIN
     BLOCK "0c0a04b0"
     BEGIN
-      VALUE "CompanyName", "Pan-launcher"
-      VALUE "FileDescription", "Pan-launcher - Cliente Minecraft Alto Rendimiento"
+      VALUE "CompanyName", "Pan-Launcher"
+      VALUE "FileDescription", "Pan-Launcher - Cliente Minecraft Alto Rendimiento"
       VALUE "FileVersion", "2.2.0.0"
-      VALUE "InternalName", "Pan-launcher"
-      VALUE "LegalCopyright", "Pan-launcher"
-      VALUE "OriginalFilename", "Pan-launcher.exe"
-      VALUE "ProductName", "Pan-launcher"
+      VALUE "InternalName", "Pan-Launcher"
+      VALUE "LegalCopyright", "Pan-Launcher"
+      VALUE "OriginalFilename", "Pan-Launcher.exe"
+      VALUE "ProductName", "Pan-Launcher"
       VALUE "ProductVersion", "2.2.0.0"
     END
   END

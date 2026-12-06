@@ -44,7 +44,7 @@ interface LaunchModalProps {
 const INITIAL_STATUS: LaunchStatus = {
   state: 'preparing',
   progress: 2,
-  step: 'Conectando con el motor local de Pan-launcher...',
+  step: 'Conectando con el motor local de Pan-Launcher...',
   error: null,
   pid: null,
   logs: [],
@@ -140,7 +140,7 @@ export function LaunchModal({
       if (lastErr || !res) {
         throw lastErr instanceof Error
           ? lastErr
-          : new Error('No se pudo conectar con el servidor local de Pan-launcher.');
+          : new Error('No se pudo conectar con el servidor local de Pan-Launcher.');
       }
 
       if (!res.ok) {
@@ -158,7 +158,7 @@ export function LaunchModal({
       const isConnFailure = /failed to fetch|networkerror|load failed|err_connection/i.test(rawMsg);
       const localHost = typeof window !== 'undefined' ? window.location.host : '127.0.0.1:41735';
       const helpfulError = isConnFailure
-        ? `Se perdió la conexión con el motor nativo de Pan-launcher (${localHost}). Cierra el proceso anterior (icono en la bandeja del sistema o Administrador de tareas) y abre la nueva versión de Pan-launcher desde el Escritorio.`
+        ? `Se perdió la conexión con el motor nativo de Pan-Launcher (${localHost}). Cierra el proceso anterior (icono en la bandeja del sistema o Administrador de tareas) y abre la nueva versión de Pan-Launcher desde el Escritorio.`
         : rawMsg;
 
       setStatus({
@@ -173,7 +173,7 @@ export function LaunchModal({
           ...(isConnFailure
             ? [
                 `Diagnóstico: /api/local/launch no recibió respuesta del motor en ${localHost}.`,
-                'Solución: cierra cualquier proceso antiguo de Pan-launcher/PowerShell y vuelve a abrir Pan-launcher.',
+                'Solución: cierra cualquier proceso antiguo de Pan-Launcher/PowerShell y vuelve a abrir Pan-Launcher.',
               ]
             : []),
         ],
@@ -363,7 +363,7 @@ export function LaunchModal({
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-zinc-300 leading-relaxed">
-              Para jugar a <strong className="text-white">Minecraft Java real</strong> sin Chrome, descarga <code className="text-emerald-300 whitespace-nowrap">Pan-launcher-Windows.zip</code>, extráelo y abre <code className="text-emerald-300">Instalar-Guiado.cmd</code>. Incluye soporte completo para Mods, Resource Packs (.zip) y Java 25.
+              Para jugar a <strong className="text-white">Minecraft Java real</strong> sin Chrome, descarga <code className="text-emerald-300 whitespace-nowrap">Pan-Launcher-Windows.zip</code>, extráelo y abre <code className="text-emerald-300">Instalar-Guiado.cmd</code>. Incluye soporte completo para Mods, Resource Packs (.zip) y Java 25.
             </p>
 
             <button
@@ -372,7 +372,7 @@ export function LaunchModal({
               onClick={() =>
                 void downloadInstallerWithProgress(
                   '/api/pc/download-app?os=windows&format=zip',
-                  'Pan-launcher-Windows.zip',
+                  'Pan-Launcher-Windows.zip',
                   setDlState
                 )
               }
@@ -383,7 +383,7 @@ export function LaunchModal({
                   <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                   {dlState.status === 'downloading'
                     ? `Descargando paquete... ${dlState.percent}%`
-                    : 'Descargar Pan-launcher-Windows.zip (Recomendado)'}
+                    : 'Descargar Pan-Launcher-Windows.zip (Recomendado)'}
                 </div>
                 <div className="text-xs text-[#06291A] mt-0.5">
                   Asistente guiado (4 pasos) · Abre en ventana propia sin bloqueos
@@ -424,7 +424,7 @@ export function LaunchModal({
                   onClick={() =>
                     void downloadInstallerWithProgress(
                       '/api/pc/download-app?os=windows',
-                      'Pan-launcher-Setup.exe',
+                      'Pan-Launcher-Setup.exe',
                       setDlState
                     )
                   }

@@ -1079,7 +1079,7 @@
   window.nexus = Object.freeze({
     info: Object.freeze({
       get: async () => ({
-        name: 'Pan Launcher',
+        name: 'Pan-Launcher',
         appId: 'com.panlauncher.app',
         version: '0.1.0',
         platform: navigator.platform || 'web',
@@ -1837,6 +1837,20 @@
 
         const health = await checkLocalHostHealth();
         if (!health.canLaunchJava) {
+          if (
+            typeof window !== 'undefined' &&
+            window.PanAndroidApp &&
+            typeof window.PanAndroidApp.openEngineApp === 'function' &&
+            window.PanAndroidApp.openEngineApp()
+          ) {
+            launchState.versionId = preflight.versionId;
+            launchState.status = 'running';
+            launchState.active = { versionId: preflight.versionId };
+            launchState.error = null;
+            addLaunchLine('info', `[Pan] Lanzando motor Android compatible para ${preflight.versionId}...`);
+            emit(listeners.launchStatus, clone(launchState));
+            return { ok: true, engineOpened: true, versionId: preflight.versionId };
+          }
           const isMobile = typeof window !== 'undefined' && window.Nexus && window.Nexus.pwa
             && typeof window.Nexus.pwa.isMobileOrAndroid === 'function'
             && window.Nexus.pwa.isMobileOrAndroid();
@@ -1845,7 +1859,7 @@
           launchState.active = null;
           launchState.error = isMobile
             ? tr('bridge.androidLaunchNeedsPack', null, 'En Android Minecraft Java corre dentro de Zalith Launcher, PojavLauncher o MojoLauncher. Pulsa «Exportar Pack Android (.zip)» para llevar tus mods, resource packs y ajustes FPS al móvil.')
-            : tr('bridge.webLaunchNeedsApp', null, 'Para abrir Minecraft Java real descarga e inicia Pan Launcher (.exe/.zip en Windows o .sh en Linux) desde Ajustes.');
+            : tr('bridge.webLaunchNeedsApp', null, 'Para abrir Minecraft Java real descarga e inicia Pan-Launcher (.exe/.zip en Windows o .sh en Linux) desde Ajustes.');
           addLaunchLine('info', `[Pan] Preflight OK: ${preflight.versionId} (${preflight.mode === 'offline' ? 'Offline' : 'Online'} · ${preflight.profile.name})`);
           addLaunchLine('stderr', isMobile
             ? '[Pan] Android mode: export your Android Pack (.zip) to Zalith Launcher, PojavLauncher or MojoLauncher.'
@@ -1910,7 +1924,7 @@
 
         const payload = {
           profileId: (activeInst && activeInst.id) || (perfEval && perfEval.presetId) || 'default',
-          profileName: (activeInst && activeInst.name) || (perfEval && perfEval.presetName) || 'Pan Launcher',
+          profileName: (activeInst && activeInst.name) || (perfEval && perfEval.presetName) || 'Pan-Launcher',
           mcVersion,
           loader,
           loaderVersion,
@@ -2277,7 +2291,7 @@
           return {
             ok: false,
             unsupported: true,
-            error: tr('rpack.err.pickerUnsupported', null, 'Tu navegador no permite vincular carpetas locales directamente. Usa Pan-launcher-Windows.zip (Instalar-Guiado.cmd) para sincronizarlo en Windows.')
+            error: tr('rpack.err.pickerUnsupported', null, 'Tu navegador no permite vincular carpetas locales directamente. Usa Pan-Launcher-Windows.zip (Instalar-Guiado.cmd) para sincronizarlo en Windows.')
           };
         }
         let handle = null;
@@ -2291,7 +2305,7 @@
             return {
               ok: false,
               blocked: true,
-              error: tr('rpack.err.pickerIframeBlocked', null, 'Por seguridad del iframe no se puede abrir el selector de carpetas aquí. Abre la web en una pestaña directa o usa Pan-launcher-Windows.zip (Instalar-Guiado.cmd).')
+              error: tr('rpack.err.pickerIframeBlocked', null, 'Por seguridad del iframe no se puede abrir el selector de carpetas aquí. Abre la web en una pestaña directa o usa Pan-Launcher-Windows.zip (Instalar-Guiado.cmd).')
             };
           }
           return { ok: false, error: (err && err.message) || tr('msg.folderOpenFail', null, 'No se pudo vincular la carpeta.') };
@@ -2686,7 +2700,7 @@
         if (!health.supportsResourcePacks) {
           return {
             ok: false,
-            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no sincroniza Resource Packs locales. Descarga Pan-launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».')
+            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no sincroniza Resource Packs locales. Descarga Pan-Launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».')
           };
         }
         const suffix = target === 'minecraft' ? '?target=minecraft' : '';
@@ -2696,7 +2710,7 @@
           if (localHostHealthCache) localHostHealthCache.supportsResourcePacks = false;
           return {
             ok: false,
-            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no sincroniza Resource Packs locales. Descarga Pan-launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».')
+            error: tr('rpack.err.legacyHostUpdate', null, 'Tu versión .exe anterior no sincroniza Resource Packs locales. Descarga Pan-Launcher-Windows.zip (Instalar-Guiado.cmd) o pulsa «Elegir carpeta resourcepacks».')
           };
         }
         return resp.json().catch(() => ({ ok: true }));

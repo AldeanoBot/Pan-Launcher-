@@ -27,7 +27,9 @@ import {
   buildAndroidJvmArgs,
   buildAndroidMobileTermuxSh,
   buildAndroidPackReadme,
+  isValidApkArchive,
   sanitizeArchiveEntryName,
+  validateApkExternalUrl,
 } from './src/utils/androidLogic';
 import {
   DefaultSkinAsset,
@@ -1096,8 +1098,8 @@ async function startServer() {
       return;
     }
     const loader = rawLoader;
-    const rawProfileName = typeof req.body?.profileName === 'string' ? req.body.profileName : 'Pan-launcher';
-    const profileName = rawProfileName.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 80) || 'Pan-launcher';
+    const rawProfileName = typeof req.body?.profileName === 'string' ? req.body.profileName : 'Pan-Launcher';
+    const profileName = rawProfileName.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 80) || 'Pan-Launcher';
     const optionsTxt = typeof req.body?.optionsTxt === 'string' ? req.body.optionsTxt.slice(0, 65536) : '';
     const jvmArgs = typeof req.body?.jvmArgs === 'string' ? req.body.jvmArgs.slice(0, 16384) : '';
 
@@ -1119,7 +1121,7 @@ async function startServer() {
       game: 'minecraft',
       versionId: `pan-launcher-${mcVersion}`,
       name: profileName,
-      summary: 'Pack optimizado para máximo FPS generado con Pan-launcher',
+      summary: 'Pack optimizado para máximo FPS generado con Pan-Launcher',
       files: resolved.map((m) => ({
         path: `mods/${m.filename}`,
         hashes: {
@@ -1145,7 +1147,7 @@ async function startServer() {
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
     const safeVer = mcVersion.replace(/[^a-zA-Z0-9._-]/g, '') || 'pack';
     res.setHeader('Content-Type', 'application/x-modrinth-modpack+zip');
-    res.setHeader('Content-Disposition', `attachment; filename="Pan-launcher-${safeVer}.mrpack"`);
+    res.setHeader('Content-Disposition', `attachment; filename="Pan-Launcher-${safeVer}.mrpack"`);
     res.send(buffer);
   });
 
@@ -1172,7 +1174,7 @@ async function startServer() {
     }
     const hostExePath = path.resolve(__dirname, 'native/pan-host.exe');
     if (!fs.existsSync(hostExePath)) {
-      throw new Error('Falta native/pan-host.exe para construir Pan-launcher.exe');
+      throw new Error('Falta native/pan-host.exe para construir Pan-Launcher.exe');
     }
     const stat = fs.statSync(distIndex);
     const hostStat = fs.statSync(hostExePath);
@@ -1228,7 +1230,7 @@ async function startServer() {
     }
     winExeZip.file('version.txt', version);
 
-    winExeZip.file('Pan-launcher.exe', fs.readFileSync(hostExePath));
+    winExeZip.file('Pan-Launcher.exe', fs.readFileSync(hostExePath));
 
     const [zipBuffer, winScriptBundleBuffer, winExeBundleBuffer] = await Promise.all([
       zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } }),
@@ -1250,6 +1252,70 @@ async function startServer() {
 
   let cachedAndroidStarterJars: { fetchedAt: number; jars: Array<{ filename: string; buf: Buffer }>; slugs: string[] } | null = null;
 
+  function resolveApkDistribution(): {
+    available: boolean;
+    source: 'local' | 'external' | 'none';
+    filename: string;
+    sizeBytes: number;
+    filePath?: string;
+    externalUrl?: string;
+    downloadUrl: string | null;
+  } {
+    const apkPath = path.resolve(__dirname, 'release/launcher-mobile.apk');
+    try {
+      if (fs.existsSync(apkPath)) {
+        const stat = fs.statSync(apkPath);
+        if (stat.isFile() && stat.size > 256 && stat.size <= 250 * 1024 * 1024) {
+          const buf = fs.readFileSync(apkPath);
+          if (isValidApkArchive(buf)) {
+            return {
+              available: true,
+              source: 'local',
+              filename: 'launcher-mobile.apk',
+              sizeBytes: stat.size,
+              filePath: apkPath,
+              downloadUrl: '/api/pc/download-app?os=android&format=apk',
+            };
+          }
+        }
+      }
+    } catch {
+      // Ignore unreadable APK candidate and check external fallback
+    }
+
+    const externalUrl = validateApkExternalUrl(process.env.PAN_MOBILE_APK_URL);
+    if (externalUrl) {
+      return {
+        available: true,
+        source: 'external',
+        filename: 'launcher-mobile.apk',
+        sizeBytes: 0,
+        externalUrl,
+        downloadUrl: '/api/pc/download-app?os=android&format=apk',
+      };
+    }
+
+    return {
+      available: false,
+      source: 'none',
+      filename: 'launcher-mobile.apk',
+      sizeBytes: 0,
+      downloadUrl: null,
+    };
+  }
+
+  app.get('/api/pc/apk-status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const info = resolveApkDistribution();
+    res.json({
+      available: info.available,
+      source: info.source,
+      filename: info.filename,
+      sizeBytes: info.sizeBytes,
+      downloadUrl: info.downloadUrl,
+    });
+  });
+
   app.get('/api/pc/download-app', async (req, res) => {
     try {
       const rawOs = String(req.query.os || 'windows').toLowerCase();
@@ -1264,6 +1330,24 @@ async function startServer() {
       const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'exe';
       res.setHeader('Cache-Control', 'no-store');
       if (osTarget === 'android') {
+        if (format === 'apk') {
+          const apkInfo = resolveApkDistribution();
+          if (apkInfo.source === 'local' && apkInfo.filePath) {
+            res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+            res.setHeader('Content-Disposition', 'attachment; filename="launcher-mobile.apk"');
+            res.sendFile(apkInfo.filePath);
+            return;
+          }
+          if (apkInfo.source === 'external' && apkInfo.externalUrl) {
+            res.redirect(302, apkInfo.externalUrl);
+            return;
+          }
+          res.status(404).json({
+            error:
+              'launcher-mobile.apk aun no esta publicado en release/. Compilalo con GitHub Actions (.github/workflows/build-android-apk.yml) o Android Studio.',
+          });
+          return;
+        }
         const lang = req.query.lang === 'en' ? 'en' : 'es';
         const starterZip = new JSZip();
         starterZip.folder('mods');
@@ -1314,7 +1398,7 @@ async function startServer() {
           lang: lang as 'es' | 'en',
           mcVersion: '1.21.4',
           loader: 'Fabric',
-          profileName: 'Pan Launcher Mobile (launcher-mobile)',
+          profileName: 'Pan-Launcher Mobile (launcher-mobile)',
           ramMb: 2048,
           modFilenames: addedStarterMods,
           resourcePackFilenames: [],
@@ -1352,17 +1436,17 @@ async function startServer() {
         const script = buildUnixSelfContainedSh(zipBase64, version);
         if (format === 'sh') {
           res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
-          res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher.sh"');
+          res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher.sh"');
           res.send(script);
           return;
         }
         const pkg = new JSZip();
         pkg.file('Pan-Launcher.command', buildMacCommandWrapper(), { unixPermissions: '755' });
-        pkg.file('Pan-launcher.sh', script, { unixPermissions: '755' });
+        pkg.file('Pan-Launcher.sh', script, { unixPermissions: '755' });
         pkg.file('LEEME_MACOS.txt', buildMacReadmeTxt());
         const buf = await pkg.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
         res.setHeader('Content-Type', 'application/zip');
-        res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-macOS.zip"');
+        res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher-macOS.zip"');
         res.send(buf);
         return;
       }
@@ -1371,27 +1455,27 @@ async function startServer() {
         const script = buildUnixSelfContainedSh(zipBase64, version);
         if (format === 'zip') {
           const pkg = new JSZip();
-          pkg.file('Pan-launcher.sh', script, { unixPermissions: '755' });
+          pkg.file('Pan-Launcher.sh', script, { unixPermissions: '755' });
           pkg.file('pan-launcher.desktop', buildLinuxDesktopEntry(), { unixPermissions: '755' });
           pkg.file('LEEME_LINUX.txt', buildLinuxReadmeTxt());
           const buf = await pkg.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
           res.setHeader('Content-Type', 'application/zip');
-          res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-Linux.zip"');
+          res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher-Linux.zip"');
           res.send(buf);
           return;
         }
         res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
-        res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher.sh"');
+        res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher.sh"');
         res.send(script);
       } else if (format === 'bat') {
         const script = buildWindowsSelfContainedBat(zipBase64, version);
         res.setHeader('Content-Type', 'application/octet-stream');
-        res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher.bat"');
+        res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher.bat"');
         res.send(script);
       } else {
         const stubPath = path.resolve(__dirname, 'native/pan-stub.exe');
         if (!fs.existsSync(stubPath)) {
-          throw new Error('Falta native/pan-stub.exe para construir Pan-launcher-Setup.exe');
+          throw new Error('Falta native/pan-stub.exe para construir Pan-Launcher-Setup.exe');
         }
         const stubBuffer = fs.readFileSync(stubPath);
         const exeBuffer = buildWindowsExe(stubBuffer, winExeBundleBuffer, version);
@@ -1406,9 +1490,9 @@ async function startServer() {
               'INSTALADOR OFICIAL DE PAN-LAUNCHER (WINDOWS 10 / 11)',
               '====================================================',
               '',
-              '1. Haz clic derecho en Pan-launcher-Windows.zip -> "Extraer todo..." en una carpeta.',
+              '1. Haz clic derecho en Pan-Launcher-Windows.zip -> "Extraer todo..." en una carpeta.',
               '2. Haz doble clic en: Instalar-Guiado.cmd',
-              '   Abre el asistente de 4 pasos de Pan-launcher (sin ejecutables .exe sin firma).',
+              '   Abre el asistente de 4 pasos de Pan-Launcher (sin ejecutables .exe sin firma).',
               '3. Incluye soporte completo para Mods (.jar), Resource Packs (.zip), Java 25 y carpeta compartida.',
               '   Los Resource Packs (.zip) se guardan en:',
               '   - %LOCALAPPDATA%\\Pan-launcher\\shared\\resourcepacks',
@@ -1420,24 +1504,24 @@ async function startServer() {
           );
           const buf = await pkg.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
           res.setHeader('Content-Type', 'application/zip');
-          res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-Windows.zip"');
+          res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher-Windows.zip"');
           res.send(buf);
           return;
         }
         res.setHeader('Content-Type', 'application/vnd.microsoft.portable-executable');
-        res.setHeader('Content-Disposition', 'attachment; filename="Pan-launcher-Setup.exe"');
+        res.setHeader('Content-Disposition', 'attachment; filename="Pan-Launcher-Setup.exe"');
         res.send(exeBuffer);
       }
     } catch (err) {
       console.error('Error building PC app bundle:', err);
-      res.status(500).json({ error: 'No se pudo generar el instalador local de Pan-launcher.' });
+      res.status(500).json({ error: 'No se pudo generar el instalador local de Pan-Launcher.' });
     }
   });
 
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1451,7 +1535,7 @@ async function startServer() {
 
   const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Pan-launcher server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Pan-Launcher server listening on http://0.0.0.0:${PORT}`);
     if (fs.existsSync(path.resolve(__dirname, 'dist/index.html'))) {
       void getDistZipBundle().catch(() => {});
     }

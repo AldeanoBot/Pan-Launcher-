@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pan_bg">#0C0907</color>
+    <color name="pan_surface">#16100A</color>
+    <color name="pan_gold">#F0B23A</color>
+    <color name="pan_text">#FFF8EB</color>
+</resources>

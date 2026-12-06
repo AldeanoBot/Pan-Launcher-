@@ -217,7 +217,7 @@ export function generateOptionsTxt(video: VideoSettings, network: NetworkConfig)
   const cloudsStr = video.clouds === 'off' ? 'false' : video.clouds === 'fast' ? '"fast"' : '"true"';
 
   return [
-    '# Pan-launcher - Configuracion Ultra FPS generada automaticamente',
+    '# Pan-Launcher - Configuracion Ultra FPS generada automaticamente',
     `renderDistance:${video.renderDistance}`,
     `simulationDistance:${Math.max(5, Number(video.simulationDistance) || 5)}`,
     `maxFps:${video.maxFps >= 260 ? 260 : video.maxFps}`,
@@ -285,14 +285,14 @@ export function generateWindowsInstallerPs1(
       : '# Usa el archivo .mrpack si no hay URLs directas';
 
   return [
-    '# Instalador automatico Pan-launcher para Windows',
+    '# Instalador automatico Pan-Launcher para Windows',
     '$ErrorActionPreference = "Stop"',
     '$mcDir = Join-Path $env:APPDATA ".minecraft"',
     '$modsDir = Join-Path $mcDir "mods"',
     'if (!(Test-Path $mcDir)) { New-Item -ItemType Directory -Path $mcDir -Force | Out-Null }',
     'if (!(Test-Path $modsDir)) { New-Item -ItemType Directory -Path $modsDir -Force | Out-Null }',
     '',
-    'Write-Host "=== Instalando Pan-launcher (' + profile.mcVersion + ' / ' + profile.loader + ') ===" -ForegroundColor Green',
+    'Write-Host "=== Instalando Pan-Launcher (' + profile.mcVersion + ' / ' + profile.loader + ') ===" -ForegroundColor Green',
     '',
     '$optionsContent = @"',
     optionsTxt,
@@ -303,7 +303,7 @@ export function generateWindowsInstallerPs1(
     modLines,
     '',
     'Write-Host ""',
-    'Write-Host "Listo! Perfil ' + profile.mcVersion + ' (' + profile.loader + ') configurado con Argumentos JVM de Pan-launcher:" -ForegroundColor Yellow',
+    'Write-Host "Listo! Perfil ' + profile.mcVersion + ' (' + profile.loader + ') configurado con Argumentos JVM de Pan-Launcher:" -ForegroundColor Yellow',
     `Write-Host '${jvmFlags}' -ForegroundColor White`,
     serverIp ? `Write-Host "IP de servidor seleccionada: ${serverIp}" -ForegroundColor Cyan` : '',
     'Read-Host "Pulsa Enter para salir"',
@@ -330,7 +330,7 @@ export function generateUnixInstallerSh(
 
   return [
     '#!/usr/bin/env bash',
-    `# Instalador automatico Pan-launcher (${profile.mcVersion} / ${profile.loader})`,
+    `# Instalador automatico Pan-Launcher (${profile.mcVersion} / ${profile.loader})`,
     'set -euo pipefail',
     'if [[ "$OSTYPE" == "darwin"* ]]; then',
     '  MC_DIR="$HOME/Library/Application Support/minecraft"',
@@ -348,7 +348,7 @@ export function generateUnixInstallerSh(
     modLines,
     '',
     'echo ""',
-    `echo "Listo! Argumentos JVM de Pan-launcher (${profile.mcVersion} / ${profile.loader}):"`,
+    `echo "Listo! Argumentos JVM de Pan-Launcher (${profile.mcVersion} / ${profile.loader}):"`,
     `echo "${jvmFlags}"`,
   ].join('\n');
 }
@@ -358,9 +358,9 @@ export function generateWindowsBatLauncher(appUrl: string): string {
   return [
     '@echo off',
     'chcp 65001 >nul',
-    'title Pan-launcher - Cliente PC',
+    'title Pan-Launcher - Cliente PC',
     `set "PAN_URL=${safeUrl}"`,
-    'echo Iniciando Pan-launcher en modo ventana de escritorio...',
+    'echo Iniciando Pan-Launcher en modo ventana de escritorio...',
     '',
     'if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" (',
     '  start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --app="%PAN_URL%"',
@@ -394,7 +394,7 @@ export function generateMacLinuxDesktopLauncher(appUrl: string): string {
   const safeUrl = appUrl.replace(/[^a-zA-Z0-9:/._?=&%-]/g, '') || 'http://localhost:3000';
   return [
     '#!/usr/bin/env bash',
-    '# Lanzador de escritorio Pan-launcher para macOS y Linux',
+    '# Lanzador de escritorio Pan-Launcher para macOS y Linux',
     `PAN_URL="${safeUrl}"`,
     'if [[ "$OSTYPE" == "darwin"* ]]; then',
     '  if [ -d "/Applications/Google Chrome.app" ]; then',

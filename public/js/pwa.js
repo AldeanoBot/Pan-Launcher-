@@ -125,11 +125,11 @@
       ? tr('pwa.guideIosBadge', null, 'IPHONE / IPAD')
       : tr('pwa.guideAndroidBadge', null, 'ANDROID PWA');
     const titleText = st.isIOS
-      ? tr('pwa.guideIosTitle', null, 'Instalar Pan Launcher en iPhone / iPad')
-      : tr('pwa.guideAndroidTitle', null, 'Instalar Pan Launcher en Android');
+      ? tr('pwa.guideIosTitle', null, 'Instalar Pan-Launcher en iPhone / iPad')
+      : tr('pwa.guideAndroidTitle', null, 'Instalar Pan-Launcher en Android');
     const subText = st.isIOS
       ? tr('pwa.guideIosSub', null, 'Safari permite instalar la web como app nativa en tu pantalla de inicio:')
-      : tr('pwa.guideAndroidSub', null, 'Añade Pan Launcher a tu pantalla de inicio para abrirlo a pantalla completa sin barras del navegador:');
+      : tr('pwa.guideAndroidSub', null, 'Añade Pan-Launcher a tu pantalla de inicio para abrirlo a pantalla completa sin barras del navegador:');
     const stepsHtml = st.isIOS
       ? `
         <li>${escapeHtml(tr('pwa.guideIosStep1', null, '1. Pulsa el botón Compartir (cuadrado con flecha arriba) en Safari.'))}</li>

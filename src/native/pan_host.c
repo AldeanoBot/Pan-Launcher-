@@ -73,7 +73,7 @@ static int FindEdgeOrChrome(wchar_t* outPath, size_t cap) {
 
 static void OpenLauncherUi(const wchar_t* panDir, uint16_t port) {
   wchar_t wv2Exe[MAX_PATH];
-  _snwprintf(wv2Exe, MAX_PATH, L"%ls\\appbin\\Pan-launcher-WV2.exe", panDir);
+  _snwprintf(wv2Exe, MAX_PATH, L"%ls\\appbin\\Pan-Launcher-WV2.exe", panDir);
   wv2Exe[MAX_PATH - 1] = L'\0';
 
   if (FileExistsW(wv2Exe)) {
@@ -1658,7 +1658,7 @@ static DWORD WINAPI HttpClientThread(LPVOID param) {
         g_selfPath,
         "application/vnd.microsoft.portable-executable",
         1,
-        "Content-Disposition: attachment; filename=\"Pan-launcher.exe\"\r\n");
+        "Content-Disposition: attachment; filename=\"Pan-Launcher.exe\"\r\n");
   } else {
     ServeStaticRoute(s, rel);
   }
@@ -1701,7 +1701,7 @@ static void AddTrayIcon(HWND hwnd) {
   nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   nid.uCallbackMessage = WM_TRAY_CALLBACK;
   nid.hIcon = LoadIconW(g_hInst, MAKEINTRESOURCEW(1));
-  _snwprintf(nid.szTip, 128, L"Pan-launcher (%u)", (unsigned)g_port);
+  _snwprintf(nid.szTip, 128, L"Pan-Launcher (%u)", (unsigned)g_port);
   Shell_NotifyIconW(NIM_ADD, &nid);
 }
 
@@ -1724,9 +1724,9 @@ static LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         GetCursorPos(&pt);
         HMENU hMenu = CreatePopupMenu();
         if (hMenu) {
-          AppendMenuW(hMenu, MF_STRING, IDM_OPEN_UI, L"Abrir Pan-launcher");
+          AppendMenuW(hMenu, MF_STRING, IDM_OPEN_UI, L"Abrir Pan-Launcher");
           AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL);
-          AppendMenuW(hMenu, MF_STRING, IDM_EXIT_APP, L"Cerrar Pan-launcher (Salir)");
+          AppendMenuW(hMenu, MF_STRING, IDM_EXIT_APP, L"Cerrar Pan-Launcher (Salir)");
           SetForegroundWindow(hwnd);
           TrackPopupMenu(hMenu, TPM_BOTTOMALIGN | TPM_LEFTALIGN, pt.x, pt.y, 0, hwnd, NULL);
           PostMessageW(hwnd, WM_NULL, 0, 0);
@@ -1804,11 +1804,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
 
   WSADATA wsa;
   if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-    MessageBoxW(NULL, L"No se pudo inicializar Winsock2 en Windows.", L"Pan-launcher", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, L"No se pudo inicializar Winsock2 en Windows.", L"Pan-Launcher", MB_OK | MB_ICONERROR);
     return 1;
   }
 
-  /* Single-instance check: if an existing native Pan-launcher is running, open UI and exit */
+  /* Single-instance check: if an existing native Pan-Launcher is running, open UI and exit */
   for (uint16_t p = 41735; p <= 41745; p++) {
     if (CheckNativeHostAlive(p)) {
       OpenLauncherUi(g_panDir, p);
@@ -1843,7 +1843,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
     MessageBoxW(
         NULL,
         L"No se pudo abrir ningún puerto local (41735-41755). Cierra instancias anteriores e inténtalo de nuevo.",
-        L"Pan-launcher",
+        L"Pan-Launcher",
         MB_OK | MB_ICONERROR);
     return 1;
   }
@@ -1862,7 +1862,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
   g_trayHwnd = CreateWindowExW(
       0,
       L"PanLauncherNativeHostTray",
-      L"Pan-launcher Host",
+      L"Pan-Launcher Host",
       WS_OVERLAPPED,
       0, 0, 0, 0,
       NULL, NULL, hInst, NULL);

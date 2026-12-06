@@ -14,6 +14,8 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'assets/pan-logo.png',
+          'assets/Pan-Launcher.ico',
+          'assets/Pan-Launcher.icns',
           'apple-touch-icon.png',
           'icon.svg',
           'pwa-192x192.png',
@@ -22,10 +24,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Pan Launcher',
-          short_name: 'PanLauncher',
+          name: 'Pan-Launcher',
+          short_name: 'Pan-Launcher',
           description:
-            'Pan Launcher — Lanzador oficial de Minecraft Java Edition con instalaciones aisladas, modo PvP competitivo, optimización FPS y soporte móvil Android.',
+            'Pan-Launcher — Lanzador oficial de Minecraft Java Edition con instalaciones aisladas, modo PvP competitivo, optimización FPS y soporte móvil Android.',
           theme_color: '#0c0907',
           background_color: '#0c0907',
           display: 'standalone',

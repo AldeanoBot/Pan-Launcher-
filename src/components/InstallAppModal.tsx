@@ -51,9 +51,9 @@ export function InstallAppModal({
       <div className="w-full max-w-md rounded-xl bg-[#12161C] border border-[#283241] p-6 space-y-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-emerald-400">Pan-launcher · Instalador oficial PC</p>
+            <p className="text-xs font-medium text-emerald-400">Pan-Launcher · Instalador oficial PC</p>
             <h2 id="install-app-title" className="font-display text-xl font-bold text-white mt-0.5">
-              Descargar Pan-launcher
+              Descargar Pan-Launcher
             </h2>
           </div>
           <button
@@ -69,7 +69,7 @@ export function InstallAppModal({
         {isInstalled ? (
           <div className="p-4 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-sm text-emerald-200 flex items-center gap-2.5">
             <Check className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <span>Ya estás ejecutando Pan-launcher como aplicación instalada en tu equipo.</span>
+            <span>Ya estás ejecutando Pan-Launcher como aplicación instalada en tu equipo.</span>
           </div>
         ) : (
           <div className="space-y-3.5">
@@ -79,7 +79,7 @@ export function InstallAppModal({
               onClick={() =>
                 void downloadInstallerWithProgress(
                   '/api/pc/download-app?os=windows&format=zip',
-                  'Pan-launcher-Windows.zip',
+                  'Pan-Launcher-Windows.zip',
                   setDlState
                 )
               }
@@ -89,7 +89,7 @@ export function InstallAppModal({
                 <div className="text-sm font-semibold text-[#05120C]">
                   {dlState.status === 'downloading'
                     ? `Descargando paquete... ${dlState.percent}%`
-                    : 'Descargar Pan-launcher-Windows.zip (Recomendado)'}
+                    : 'Descargar Pan-Launcher-Windows.zip (Recomendado)'}
                 </div>
                 <div className="text-xs text-[#06291A] mt-0.5">
                   Extrae y abre Instalar-Guiado.cmd · Mods, Resource Packs y Java 25
@@ -130,7 +130,7 @@ export function InstallAppModal({
                 onClick={() =>
                   void downloadInstallerWithProgress(
                     '/api/pc/download-app?os=windows',
-                    'Pan-launcher-Setup.exe',
+                    'Pan-Launcher-Setup.exe',
                     setDlState
                   )
                 }
@@ -145,7 +145,7 @@ export function InstallAppModal({
                 onClick={() =>
                   void downloadInstallerWithProgress(
                     '/api/pc/download-app?os=unix&format=zip',
-                    'Pan-launcher-MacLinux.zip',
+                    'Pan-Launcher-Linux.zip',
                     setDlState
                   )
                 }
@@ -170,7 +170,7 @@ export function InstallAppModal({
             </div>
 
             <p className="text-[11px] text-zinc-400 leading-relaxed">
-              En Windows, extrae <strong className="text-emerald-300">Pan-launcher-Windows.zip</strong> (clic derecho → Extraer todo) y abre <code className="text-zinc-200">Instalar-Guiado.cmd</code>. Actualiza cualquier instalación anterior sin borrar tus mods ni mundos.
+              En Windows, extrae <strong className="text-emerald-300">Pan-Launcher-Windows.zip</strong> (clic derecho → Extraer todo) y abre <code className="text-zinc-200">Instalar-Guiado.cmd</code>. Actualiza cualquier instalación anterior sin borrar tus mods ni mundos.
             </p>
 
             {isIOS && (

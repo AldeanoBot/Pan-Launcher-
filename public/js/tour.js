@@ -115,7 +115,7 @@
       descKey: 'tour.step.close.desc',
       tipKey: 'tour.step.close.tip',
       title: '9. Cerrar al jugar, Tutorial e Idioma',
-      description: 'Cierra Pan Launcher mientras juegas para ahorrar memoria RAM; al salir de Minecraft, volverá a aparecer solo.',
+      description: 'Cierra Pan-Launcher mientras juegas para ahorrar memoria RAM; al salir de Minecraft, volverá a aparecer solo.',
       tip: 'Arriba siempre tienes los botones de Idioma (ES/EN) y «? Tutorial» por si quieres cambiar idioma o repetir la guía.',
       placement: 'bottom',
       view: 'home'

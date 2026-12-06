@@ -114,9 +114,11 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
 
   const guidedPs1 = buildWindowsGuidedGuiPs1('2.0.1');
   assert.match(guidedPs1, /api\/local\/shutdown/);
-  assert.match(guidedPs1, /Get-Process -Name "Pan-launcher"/);
+  assert.match(guidedPs1, /Get-Process -Name "Pan-Launcher"/);
   assert.match(guidedPs1, /\$legacyExe = Join-Path \$baseDir "Pan-launcher\.exe"/);
   assert.match(guidedPs1, /\$oldAppDir = Join-Path \$baseDir "app"/);
+  assert.match(guidedPs1, /Pan-Launcher\.lnk/);
+  assert.match(guidedPs1, /\$sc\.IconLocation = \$shortcutIcon/);
   assert.match(guidedPs1, /WinHttp\.WinHttpRequest\.5\.1/);
 
   const launchPs1 = Buffer.from(b64Matches[1][1], 'base64').toString('utf8');
@@ -168,11 +170,17 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
 
   const panAppCs = Buffer.from(b64Matches[2][1], 'base64').toString('utf8');
   assert.match(panAppCs, /using Microsoft\.Web\.WebView2\.WinForms;/);
+  assert.match(panAppCs, /LoadBreadIcon/);
+  assert.doesNotMatch(panAppCs, /CreateEmeraldIcon/);
+  assert.match(panAppCs, /Pan-Launcher\.ico/);
   assert.match(panAppCs, /WindowCloseRequested/);
   assert.match(panAppCs, /http:\/\/127\.0\.0\.1:41735\//);
-  assert.match(decodedRunPs1, /Pan-launcher\.exe/);
+  assert.match(decodedRunPs1, /Pan-Launcher\.exe/);
+  assert.match(decodedRunPs1, /\/win32icon:/);
   assert.match(decodedRunPs1, /csc\.exe/);
-  assert.match(decodedRunPs1, /Pan-launcher\.lnk/);
+  assert.match(decodedRunPs1, /Pan-Launcher\.lnk/);
+  assert.match(decodedRunPs1, /"\$icoPath,0"/);
+  assert.match(decodedRunPs1, /IconLocation = \$shortcutIcon/);
 });
 
 test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 backend and pass bash -n + py_compile', () => {
@@ -190,11 +198,18 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
   assert.match(sh, /__PAN_SERVER_PY_B64__/);
   assert.match(sh, /__PAN_ZIP_B64__/);
   assert.ok(sh.includes(fakeZipB64));
-  assert.match(macCmdWrapper, /Pan-launcher\.sh/);
+  assert.match(macCmdWrapper, /Pan-Launcher\.sh/);
   assert.match(macCmdSelf, /com\.apple\.quarantine/);
   assert.match(macReadme, /-XstartOnFirstThread/);
   assert.match(linuxDesktop, /Type=Application/);
-  assert.match(linuxReadme, /chmod \+x Pan-launcher\.sh/);
+  assert.match(linuxDesktop, /Name=Pan-Launcher/);
+  assert.match(linuxDesktop, /StartupWMClass=Pan-Launcher/);
+  assert.match(linuxReadme, /chmod \+x Pan-Launcher\.sh/);
+  assert.match(sh, /Pan-Launcher\.app/);
+  assert.match(sh, /AppIcon\.icns/);
+  assert.match(sh, /hicolor\/512x512\/apps\/pan-launcher\.png/);
+  assert.match(sh, /Name=Pan-Launcher/);
+  assert.match(sh, /--class=Pan-Launcher/);
 
   const serverPy = buildUnixLocalServerPy();
   assert.match(serverPy, /"canLaunchJava": True, "resourcePacks": True/);
@@ -250,7 +265,7 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pan-unix-test-'));
   try {
-    const shFile = path.join(tmpDir, 'Pan-launcher.sh');
+    const shFile = path.join(tmpDir, 'Pan-Launcher.sh');
     const macWrapFile = path.join(tmpDir, 'Pan-Launcher-wrap.command');
     const macSelfFile = path.join(tmpDir, 'Pan-Launcher-self.command');
     const pyFile = path.join(tmpDir, 'server.py');

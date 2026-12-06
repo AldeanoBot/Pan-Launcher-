@@ -2,7 +2,7 @@
 
 (function () {
   const bridge = window.nexus;
-  const unavailable = () => Promise.reject(new Error('La API de Pan Launcher no está disponible.'));
+  const unavailable = () => Promise.reject(new Error('La API de Pan-Launcher no está disponible.'));
   const normalizeVersionList = (result) => {
     if (Array.isArray(result)) {
       return { items: result, stale: false, warning: null, fetchedAt: null, source: 'official' };

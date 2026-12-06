@@ -1,0 +1,83 @@
+name: Build Pan-Launcher Mobile APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies, test & build web bundle
+        run: |
+          npm install
+          npx --yes tsx --test src/utils/*.test.ts
+          npm run build
+          mkdir -p android-apk/app/src/main/assets/www
+          rm -rf android-apk/app/src/main/assets/www/*
+          cp -r dist/* android-apk/app/src/main/assets/www/
+          mkdir -p android-apk/app/src/main/res/mipmap-xxxhdpi
+          cp public/assets/pan-logo.png android-apk/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build launcher-mobile.apk
+        working-directory: android-apk
+        run: gradle assembleRelease --no-daemon
+
+      - name: Stage release/launcher-mobile.apk
+        run: |
+          mkdir -p release
+          APK_FILE="$(find android-apk/app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          test -n "$APK_FILE"
+          cp "$APK_FILE" release/launcher-mobile.apk
+          ls -lh release/launcher-mobile.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-mobile-apk
+          path: release/launcher-mobile.apk
+          if-no-files-found: error
+
+      - name: Attach all releases + APK to GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/launcher-mobile.apk
+            release/Pan-Launcher-Windows.zip
+            release/Pan-Launcher-Setup.exe
+            release/Pan-Launcher-macOS.zip
+            release/Pan-Launcher.command
+            release/Pan-Launcher-Linux.zip
+            release/Pan-Launcher.sh
+            release/launcher-mobile.zip

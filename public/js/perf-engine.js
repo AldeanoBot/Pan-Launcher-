@@ -605,7 +605,7 @@
     const particlesNum = video.particles === 'all' ? 0 : video.particles === 'decreased' ? 1 : 2;
     const cloudsStr = video.clouds === 'off' ? 'false' : video.clouds === 'fast' ? '"fast"' : '"true"';
     return [
-      '# Pan Launcher - options.txt generado automaticamente',
+      '# Pan-Launcher - options.txt generado automaticamente',
       `renderDistance:${video.renderDistance}`,
       `simulationDistance:${Math.max(5, Number(video.simulationDistance) || 5)}`,
       `maxFps:${video.maxFps >= 260 ? 260 : video.maxFps}`,

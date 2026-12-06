@@ -118,7 +118,7 @@ export function AccountsExportView({
     try {
       if (type === 'bat' || type === 'mac-sh') {
         const os = type === 'mac-sh' ? 'unix' : 'windows';
-        const filename = os === 'unix' ? 'Pan-launcher.sh' : 'Pan-launcher.exe';
+        const filename = os === 'unix' ? 'Pan-Launcher.sh' : 'Pan-Launcher.exe';
         const res = await fetch(`/api/pc/download-app?os=${os}`);
         if (res.ok) {
           const blob = await res.blob();
@@ -126,7 +126,7 @@ export function AccountsExportView({
           setDownloadedFile(`${filename} (app local autónoma sin Chrome)`);
         }
       } else if (type === 'mrpack') {
-        const filename = `Pan-launcher-${activeProfile.mcVersion}.mrpack`;
+        const filename = `Pan-Launcher-${activeProfile.mcVersion}.mrpack`;
         const res = await fetch('/api/mc/export-mrpack', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -177,10 +177,10 @@ export function AccountsExportView({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-white tracking-tight">
-          Descargar Pan-launcher en tu PC y Cuentas
+          Descargar Pan-Launcher en tu PC y Cuentas
         </h1>
         <p className="text-sm text-zinc-400 mt-1">
-          Instala Pan-launcher como aplicación de escritorio en Windows/Mac o descarga el paquete de mods para Minecraft Java en tu ordenador.
+          Instala Pan-Launcher como aplicación de escritorio en Windows/Mac o descarga el paquete de mods para Minecraft Java en tu ordenador.
         </p>
       </div>
 
@@ -190,10 +190,10 @@ export function AccountsExportView({
           <div className="max-w-2xl">
             <h2 className="font-display text-lg font-semibold text-white flex items-center gap-2">
               <Laptop className="w-5 h-5 text-emerald-400" aria-hidden="true" />
-              Instalar o descargar Pan-launcher en tu PC
+              Instalar o descargar Pan-Launcher en tu PC
             </h2>
             <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-              Ejecuta Pan-launcher en una ventana propia de escritorio (sin pestañas del navegador) con acceso directo en tu PC, o instálalo como App PWA desde Chrome / Edge.
+              Ejecuta Pan-Launcher en una ventana propia de escritorio (sin pestañas del navegador) con acceso directo en tu PC, o instálalo como App PWA desde Chrome / Edge.
             </p>
           </div>
 
@@ -233,7 +233,7 @@ export function AccountsExportView({
             onClick={() =>
               void downloadInstallerWithProgress(
                 '/api/pc/download-app?os=windows&format=zip',
-                'Pan-launcher-Windows.zip',
+                'Pan-Launcher-Windows.zip',
                 setDlState
               )
             }
@@ -241,9 +241,9 @@ export function AccountsExportView({
           >
             <div>
               <div className="text-sm font-semibold text-white font-mono">
-                {dlState.status === 'downloading' && dlState.filename === 'Pan-launcher-Windows.zip'
+                {dlState.status === 'downloading' && dlState.filename === 'Pan-Launcher-Windows.zip'
                   ? `Descargando... ${dlState.percent}%`
-                  : 'Pan-launcher-Windows.zip (Recomendado)'}
+                  : 'Pan-Launcher-Windows.zip (Recomendado)'}
               </div>
               <div className="text-xs text-zinc-400 mt-0.5">
                 Extrae y abre Instalar-Guiado.cmd · Mods, Resource Packs (.zip) y Java 25
@@ -258,7 +258,7 @@ export function AccountsExportView({
             onClick={() =>
               void downloadInstallerWithProgress(
                 '/api/pc/download-app?os=unix&format=zip',
-                'Pan-launcher-MacLinux.zip',
+                'Pan-Launcher-Linux.zip',
                 setDlState
               )
             }
@@ -266,7 +266,7 @@ export function AccountsExportView({
           >
             <div>
               <div className="text-sm font-semibold text-white font-mono">
-                Pan-launcher-MacLinux.zip
+                Pan-Launcher-Linux.zip
               </div>
               <div className="text-xs text-zinc-400 mt-0.5">
                 Lanzador para macOS y Linux en ventana de escritorio independiente
@@ -292,7 +292,7 @@ export function AccountsExportView({
         )}
 
         <p className="text-xs text-zinc-400">
-          ¿Prefieres el instalador directo <code className="text-zinc-300">.exe</code>? Descarga <button type="button" onClick={() => void downloadInstallerWithProgress('/api/pc/download-app?os=windows', 'Pan-launcher-Setup.exe', setDlState)} className="text-emerald-300 underline underline-offset-4 cursor-pointer">Pan-launcher-Setup.exe</button> o abre la <a href="/descargar" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4">web oficial de descarga</a>.
+          ¿Prefieres el instalador directo <code className="text-zinc-300">.exe</code>? Descarga <button type="button" onClick={() => void downloadInstallerWithProgress('/api/pc/download-app?os=windows', 'Pan-Launcher-Setup.exe', setDlState)} className="text-emerald-300 underline underline-offset-4 cursor-pointer">Pan-Launcher-Setup.exe</button> o abre la <a href="/descargar" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-4">web oficial de descarga</a>.
         </p>
       </section>
 
@@ -326,7 +326,7 @@ export function AccountsExportView({
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="text-xs text-zinc-400">Capa Pan-launcher:</span>
+                <span className="text-xs text-zinc-400">Capa Pan-Launcher:</span>
                 {(
                   [
                     { id: 'emerald', label: 'Esmeralda' },
@@ -464,7 +464,7 @@ export function AccountsExportView({
               Exportar pack y configuración local
             </h2>
             <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
-              Al usar <strong className="text-zinc-200">Pan-launcher.exe</strong> en tu PC, el botón <strong className="text-zinc-200">Jugar ahora</strong> descarga e inicia Minecraft Java real automáticamente; aquí también puedes exportar tu modpack ({enabledModIds.length} mods FPS de Modrinth) o <code className="text-zinc-300">options.txt</code> manualmente.
+              Al usar <strong className="text-zinc-200">Pan-Launcher.exe</strong> en tu PC, el botón <strong className="text-zinc-200">Jugar ahora</strong> descarga e inicia Minecraft Java real automáticamente; aquí también puedes exportar tu modpack ({enabledModIds.length} mods FPS de Modrinth) o <code className="text-zinc-300">options.txt</code> manualmente.
             </p>
           </div>
 
@@ -477,7 +477,7 @@ export function AccountsExportView({
             >
               <div>
                 <div className="text-sm font-semibold text-white font-mono">
-                  Pan-launcher-{activeProfile.mcVersion}.mrpack
+                  Pan-Launcher-{activeProfile.mcVersion}.mrpack
                 </div>
                 <div className="text-xs text-zinc-300 mt-0.5">
                   Modpack Modrinth completo con mods de rendimiento + options.txt
@@ -557,7 +557,7 @@ export function AccountsExportView({
           <div className="p-3.5 rounded-lg bg-[#0B0D10] border border-[#1E242E] flex items-start gap-2.5 text-xs text-zinc-400">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              Todas tus cuentas, servidores y ajustes de Pan-launcher se guardan localmente en tu navegador sin enviar credenciales a terceros.
+              Todas tus cuentas, servidores y ajustes de Pan-Launcher se guardan localmente en tu navegador sin enviar credenciales a terceros.
             </span>
           </div>
         </section>

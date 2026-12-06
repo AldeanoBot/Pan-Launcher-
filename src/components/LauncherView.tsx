@@ -106,7 +106,7 @@ export function LauncherView({
         <div className="relative min-h-[240px] flex flex-col justify-end p-6 md:p-8">
           <img
             src={HERO_BACKDROP_IMG}
-            alt="Paisaje voxel nocturno de Pan-launcher"
+            alt="Paisaje voxel nocturno de Pan-Launcher"
             referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover opacity-55"
           />
@@ -292,7 +292,7 @@ export function LauncherView({
       {/* 4-Column KPI Strip */}
       <section aria-label="Resumen de rendimiento" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="p-5 rounded-xl bg-[#12161C] border border-[#1E242E]">
-          <div className="text-xs font-medium text-zinc-400">FPS Proyectados (Pan-launcher)</div>
+          <div className="text-xs font-medium text-zinc-400">FPS Proyectados (Pan-Launcher)</div>
           <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 tabular-nums">
             <span className="font-display text-3xl font-bold text-white whitespace-nowrap">
               {estimate.estimatedFps}
@@ -402,7 +402,7 @@ export function LauncherView({
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5 tabular-nums">
                   <span className="text-zinc-300 font-medium">
-                    Pan-launcher ({activeProfile.loader} · {activeProfile.jvm.gc})
+                    Pan-Launcher ({activeProfile.loader} · {activeProfile.jvm.gc})
                   </span>
                   <span className="font-mono font-semibold text-emerald-400">
                     {estimate.estimatedFps} FPS · {estimate.frameTimeMs} ms

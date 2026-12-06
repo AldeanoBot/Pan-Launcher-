@@ -320,7 +320,7 @@ static int OnExtractZipEntry(
 
   if (total > 0 && (index % 2 == 0 || index + 1 == total)) {
     int pct = 20 + (int)(((index + 1) * 58) / total);
-    SetProgressState(pct, L"Instalando archivos de Pan-launcher...");
+    SetProgressState(pct, L"Instalando archivos de Pan-Launcher...");
   }
   return 1;
 }
@@ -413,17 +413,17 @@ static DWORD WINAPI InstallThreadProc(LPVOID param) {
   (void)param;
 
   CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-  SetProgressState(10, L"Verificando paquete interno de Pan-launcher...");
+  SetProgressState(10, L"Verificando paquete interno de Pan-Launcher...");
 
   uint8_t* zipBuf = NULL;
   size_t zipLen = 0;
   if (!LoadBundleZip(&zipBuf, &zipLen)) {
     CoUninitialize();
-    SetErrorState(L"No se encontró el paquete interno. Vuelve a descargar Pan-launcher-Setup.exe.");
+    SetErrorState(L"No se encontró el paquete interno. Vuelve a descargar Pan-Launcher-Setup.exe.");
     return 1;
   }
 
-  SetProgressState(16, L"Cerrando sesiones anteriores de Pan-launcher...");
+  SetProgressState(16, L"Cerrando sesiones anteriores de Pan-Launcher...");
   StopRunningLocalHost();
 
   SetProgressState(19, L"Preparando carpeta AppData\\Local\\Pan-launcher...");
@@ -432,7 +432,7 @@ static DWORD WINAPI InstallThreadProc(LPVOID param) {
   if (!pan_zip_extract_memory(zipBuf, zipLen, OnExtractZipEntry, NULL)) {
     free(zipBuf);
     CoUninitialize();
-    SetErrorState(L"No se pudieron extraer los archivos en AppData\\Local\\Pan-launcher. Cierra Pan-launcher si estaba abierto e inténtalo de nuevo.");
+    SetErrorState(L"No se pudieron extraer los archivos en AppData\\Local\\Pan-launcher. Cierra Pan-Launcher si estaba abierto e inténtalo de nuevo.");
     return 1;
   }
   free(zipBuf);
@@ -440,16 +440,17 @@ static DWORD WINAPI InstallThreadProc(LPVOID param) {
   SetProgressState(84, L"Creando accesos directos en Windows...");
 
   wchar_t hostExe[MAX_PATH];
-  _snwprintf(hostExe, MAX_PATH, L"%ls\\Pan-launcher.exe", g_baseDir);
+  _snwprintf(hostExe, MAX_PATH, L"%ls\\Pan-Launcher.exe", g_baseDir);
   hostExe[MAX_PATH - 1] = L'\0';
 
   if (g_optDesktop) {
     wchar_t deskDir[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_DESKTOPDIRECTORY, NULL, 0, deskDir))) {
       wchar_t deskLnk[MAX_PATH];
-      _snwprintf(deskLnk, MAX_PATH, L"%ls\\Pan-launcher.lnk", deskDir);
+      _snwprintf(deskLnk, MAX_PATH, L"%ls\\Pan-Launcher.lnk", deskDir);
       deskLnk[MAX_PATH - 1] = L'\0';
-      CreateShortcutLnk(deskLnk, hostExe, g_baseDir, L"Pan-launcher - Cliente Minecraft Alto Rendimiento");
+      DeleteFileW(deskLnk);
+      CreateShortcutLnk(deskLnk, hostExe, g_baseDir, L"Pan-Launcher - Cliente Minecraft Alto Rendimiento");
     }
   }
 
@@ -457,14 +458,15 @@ static DWORD WINAPI InstallThreadProc(LPVOID param) {
     wchar_t progDir[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_PROGRAMS, NULL, 0, progDir))) {
       wchar_t menuFolder[MAX_PATH];
-      _snwprintf(menuFolder, MAX_PATH, L"%ls\\Pan-launcher", progDir);
+      _snwprintf(menuFolder, MAX_PATH, L"%ls\\Pan-Launcher", progDir);
       menuFolder[MAX_PATH - 1] = L'\0';
       EnsureDirRecursiveW(menuFolder);
 
       wchar_t startLnk[MAX_PATH];
-      _snwprintf(startLnk, MAX_PATH, L"%ls\\Pan-launcher.lnk", menuFolder);
+      _snwprintf(startLnk, MAX_PATH, L"%ls\\Pan-Launcher.lnk", menuFolder);
       startLnk[MAX_PATH - 1] = L'\0';
-      CreateShortcutLnk(startLnk, hostExe, g_baseDir, L"Pan-launcher - Cliente Minecraft Alto Rendimiento");
+      DeleteFileW(startLnk);
+      CreateShortcutLnk(startLnk, hostExe, g_baseDir, L"Pan-Launcher - Cliente Minecraft Alto Rendimiento");
     }
   }
 
@@ -482,7 +484,7 @@ static DWORD WINAPI InstallThreadProc(LPVOID param) {
 
 static void LaunchInstalledApp(void) {
   wchar_t hostExe[MAX_PATH];
-  _snwprintf(hostExe, MAX_PATH, L"%ls\\Pan-launcher.exe", g_baseDir);
+  _snwprintf(hostExe, MAX_PATH, L"%ls\\Pan-Launcher.exe", g_baseDir);
   hostExe[MAX_PATH - 1] = L'\0';
   ShellExecuteW(NULL, L"open", hostExe, NULL, g_baseDir, SW_SHOWNORMAL);
 }
@@ -626,7 +628,7 @@ static void PaintWizard(HWND hwnd) {
   RECT brandRc = {S(64), S(16), S(215), S(38)};
   SelectObject(hdc, fSub);
   SetTextColor(hdc, RGB(255, 255, 255));
-  DrawTextW(hdc, L"Pan-launcher", -1, &brandRc, DT_LEFT | DT_SINGLELINE);
+  DrawTextW(hdc, L"Pan-Launcher", -1, &brandRc, DT_LEFT | DT_SINGLELINE);
 
   RECT verRc = {S(64), S(38), S(215), S(56)};
   SelectObject(hdc, fTiny);
@@ -653,19 +655,19 @@ static void PaintWizard(HWND hwnd) {
     RECT tRc = {padX, y, padX + bodyW, y + S(32)};
     SelectObject(hdc, fTitle);
     SetTextColor(hdc, RGB(255, 255, 255));
-    DrawTextW(hdc, L"Instalar Pan-launcher en tu PC", -1, &tRc, DT_LEFT | DT_SINGLELINE);
+    DrawTextW(hdc, L"Instalar Pan-Launcher en tu PC", -1, &tRc, DT_LEFT | DT_SINGLELINE);
 
     RECT dRc = {padX, y + S(34), padX + bodyW, y + S(76)};
     SelectObject(hdc, fBody);
     SetTextColor(hdc, RGB(180, 188, 200));
     DrawTextW(
         hdc,
-        L"Este asistente instalará Pan-launcher como aplicación propia en tu ordenador (sin usar pestañas de Chrome) para descargar e iniciar Minecraft Java real.",
+        L"Este asistente instalará Pan-Launcher como aplicación propia en tu ordenador (sin usar pestañas de Chrome) para descargar e iniciar Minecraft Java real.",
         -1, &dRc, DT_LEFT | DT_WORDBREAK);
 
     const wchar_t* stepTitles[3] = {
         L"1. Instala los archivos y servidor local en tu PC",
-        L"2. Crea accesos directos propios de Pan-launcher",
+        L"2. Crea accesos directos propios de Pan-Launcher",
         L"3. Listo para abrir Minecraft Java real"
     };
     const wchar_t* stepDescs[3] = {
@@ -717,9 +719,9 @@ static void PaintWizard(HWND hwnd) {
     g_rcChkStartMenu = (RECT){padX, y + S(162), padX + bodyW, y + S(204)};
     g_rcChkLaunch = (RECT){padX, y + S(212), padX + bodyW, y + S(254)};
 
-    DrawCheckbox(hdc, g_rcChkDesktop, L"Crear acceso directo en el Escritorio (Pan-launcher)", g_optDesktop, g_hoverId == HIT_CHK_DESKTOP, fBody);
+    DrawCheckbox(hdc, g_rcChkDesktop, L"Crear acceso directo en el Escritorio (Pan-Launcher)", g_optDesktop, g_hoverId == HIT_CHK_DESKTOP, fBody);
     DrawCheckbox(hdc, g_rcChkStartMenu, L"Añadir al Menú Inicio de Windows", g_optStartMenu, g_hoverId == HIT_CHK_STARTMENU, fBody);
-    DrawCheckbox(hdc, g_rcChkLaunch, L"Abrir Pan-launcher automáticamente al finalizar", g_optLaunch, g_hoverId == HIT_CHK_LAUNCH, fBody);
+    DrawCheckbox(hdc, g_rcChkLaunch, L"Abrir Pan-Launcher automáticamente al finalizar", g_optLaunch, g_hoverId == HIT_CHK_LAUNCH, fBody);
 
     RECT noteRc = {padX, y + S(264), padX + bodyW, y + S(286)};
     SelectObject(hdc, fTiny);
@@ -746,7 +748,7 @@ static void PaintWizard(HWND hwnd) {
     RECT tRc = {padX, y, padX + bodyW, y + S(32)};
     SelectObject(hdc, fTitle);
     SetTextColor(hdc, hasErr ? RGB(248, 113, 113) : RGB(255, 255, 255));
-    DrawTextW(hdc, hasErr ? L"No se pudo completar la instalación" : L"Instalando Pan-launcher...", -1, &tRc, DT_LEFT | DT_SINGLELINE);
+    DrawTextW(hdc, hasErr ? L"No se pudo completar la instalación" : L"Instalando Pan-Launcher...", -1, &tRc, DT_LEFT | DT_SINGLELINE);
 
     if (!hasErr) {
       RECT sRc = {padX, y + S(46), padX + bodyW - S(60), y + S(70)};
@@ -799,7 +801,7 @@ static void PaintWizard(HWND hwnd) {
     RECT tRc = {padX, y, padX + bodyW, y + S(32)};
     SelectObject(hdc, fTitle);
     SetTextColor(hdc, RGB(16, 185, 129));
-    DrawTextW(hdc, L"¡Pan-launcher está listo para usar!", -1, &tRc, DT_LEFT | DT_SINGLELINE);
+    DrawTextW(hdc, L"¡Pan-Launcher está listo para usar!", -1, &tRc, DT_LEFT | DT_SINGLELINE);
 
     RECT card = {padX, y + S(42), padX + bodyW, y + S(196)};
     DrawRoundRectBox(hdc, card, RGB(18, 22, 28), RGB(34, 42, 53), 8);
@@ -814,13 +816,13 @@ static void PaintWizard(HWND hwnd) {
     SetTextColor(hdc, RGB(208, 214, 224));
     DrawTextW(
         hdc,
-        L"1. Usa el icono «Pan-launcher» en tu Escritorio o Menú Inicio para abrirlo en su propia ventana.\n"
+        L"1. Usa el icono «Pan-Launcher» en tu Escritorio o Menú Inicio para abrirlo en su propia ventana.\n"
         L"2. Elige tu versión de Minecraft (ej. 1.21.4), mods FPS y cuenta.\n"
         L"3. Pulsa «Jugar ahora»: descargará Java y abrirá Minecraft Java real.",
         -1, &cb, DT_LEFT | DT_WORDBREAK);
 
     g_rcChkLaunch = (RECT){padX, y + S(212), padX + bodyW, y + S(254)};
-    DrawCheckbox(hdc, g_rcChkLaunch, L"Abrir Pan-launcher ahora al finalizar", g_optLaunch, g_hoverId == HIT_CHK_LAUNCH, fBody);
+    DrawCheckbox(hdc, g_rcChkLaunch, L"Abrir Pan-Launcher ahora al finalizar", g_optLaunch, g_hoverId == HIT_CHK_LAUNCH, fBody);
 
     g_rcNext = (RECT){cw - padX - S(196), ch - footerH + S(14), cw - padX, ch - S(14)};
     DrawButton(
@@ -862,7 +864,7 @@ static void StartInstallWorker(HWND hwnd) {
   g_hasError = 0;
   g_installing = 1;
   g_progressPct = 5;
-  wcscpy(g_progressMsg, L"Iniciando instalación de Pan-launcher...");
+  wcscpy(g_progressMsg, L"Iniciando instalación de Pan-Launcher...");
   LeaveCriticalSection(&g_cs);
 
   g_step = 2;
@@ -1010,7 +1012,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
 
   DWORD selfLen = GetModuleFileNameW(NULL, g_selfPath, MAX_PATH);
   if (selfLen == 0 || selfLen >= MAX_PATH) {
-    MessageBoxW(NULL, L"No se pudo localizar el archivo instalador.", L"Pan-launcher", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, L"No se pudo localizar el archivo instalador.", L"Pan-Launcher", MB_OK | MB_ICONERROR);
     return 1;
   }
 
@@ -1044,12 +1046,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
   g_hwnd = CreateWindowExW(
       0,
       L"PanLauncherSetupClass",
-      L"Instalador de Pan-launcher",
+      L"Instalador de Pan-Launcher",
       style | WS_VISIBLE,
       x, y, winW, winH,
       NULL, NULL, hInst, NULL);
   if (!g_hwnd) {
-    MessageBoxW(NULL, L"No se pudo abrir la ventana del instalador.", L"Pan-launcher", MB_OK | MB_ICONERROR);
+    MessageBoxW(NULL, L"No se pudo abrir la ventana del instalador.", L"Pan-Launcher", MB_OK | MB_ICONERROR);
     return 1;
   }
 

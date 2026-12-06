@@ -42,7 +42,7 @@ export function TopBar({
           <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
         <nav aria-label="Ruta actual" className="flex items-center gap-2 text-sm min-w-0 truncate">
-          <span className="hidden sm:inline text-zinc-400 font-medium whitespace-nowrap">Pan-launcher</span>
+          <span className="hidden sm:inline text-zinc-400 font-medium whitespace-nowrap">Pan-Launcher</span>
           <span className="hidden sm:inline text-zinc-600" aria-hidden="true">/</span>
           <span className="text-white font-semibold whitespace-nowrap truncate">
             {SECTION_TITLES[activeSection]}

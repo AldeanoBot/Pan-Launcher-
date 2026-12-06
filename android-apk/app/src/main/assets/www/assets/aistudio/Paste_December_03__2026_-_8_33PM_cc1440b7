@@ -1,0 +1,1499 @@
+# ============================================================
+#  TIENDA / SHOP  -  /shop  /tienda  (Version Optimizada)
+#  Requisitos: Skript 2.9+, Vault + un plugin de economia
+# ============================================================
+
+on load:
+    loop all players:
+        if {-shop::state::%uuid of loop-player%} is set:
+            close loop-player's inventory
+    delete {-shop::*}
+    set {-shop::spicon} to "minecraft:spawner" parsed as itemtype
+    if {-shop::spicon} is not set:
+        set {-shop::spicon} to mob spawner
+
+    # ---------- Detectar formato de libro encantado segun version MC (solo 1 vez) ----------
+    set {_vp::*} to minecraft version split at "."
+    set {_maj} to ({_vp::1} parsed as integer)
+    if {_maj} is not set:
+        set {_maj} to 1
+    set {_min} to ({_vp::2} parsed as integer)
+    if {_min} is not set:
+        set {_min} to 21
+    set {_pat} to 0
+    if {_vp::3} is set:
+        set {_pr::*} to {_vp::3} split at "-"
+        set {_pp} to {_pr::1} parsed as integer
+        if {_pp} is set:
+            set {_pat} to {_pp}
+    set {-shop::mcver} to "legacy"
+    if {_maj} > 1:
+        set {-shop::mcver} to "modern"
+    else if {_min} > 21:
+        set {-shop::mcver} to "modern"
+    else if {_min} is 21:
+        if {_pat} >= 5:
+            set {-shop::mcver} to "modern"
+        else:
+            set {-shop::mcver} to "comp"
+    else if {_min} is 20:
+        if {_pat} >= 5:
+            set {-shop::mcver} to "comp"
+
+    # ---------- Categorias: id, slot, icono, precio base ----------
+    shopCatCfg(1, "blocks", 11, cobblestone, 12)
+    shopCatCfg(2, "wood", 12, oak log, 20)
+    shopCatCfg(3, "colors", 13, red wool, 40)
+    shopCatCfg(4, "decoration", 14, lantern, 25)
+    shopCatCfg(5, "farming", 15, wheat, 20)
+    shopCatCfg(6, "armor", 20, iron chestplate, 250)
+    shopCatCfg(7, "weapons", 21, diamond sword, 250)
+    shopCatCfg(8, "potions", 22, brewing stand, 300)
+    shopCatCfg(9, "food", 23, cooked beef, 30)
+    shopCatCfg(10, "minerals", 24, diamond, 750)
+    shopCatCfg(11, "redstone", 30, redstone, 60)
+    shopCatCfg(12, "enchants", 31, enchanted book, 15000)
+    shopCatCfg(13, "misc", 32, nether star, 150)
+    shopCatCfg(14, "spawners", 4, {-shop::spicon}, 50000)
+
+    # ---------- Traducciones (ES / EN) ----------
+    set {-tr::es::title} to "&8Tienda"
+    set {-tr::es::cat.blocks} to "&aBloques"
+    set {-tr::es::cat.wood} to "&6Madera"
+    set {-tr::es::cat.colors} to "&dColores y vidrio"
+    set {-tr::es::cat.decoration} to "&eDecoracion y funcionales"
+    set {-tr::es::cat.farming} to "&2Naturaleza y granja"
+    set {-tr::es::cat.food} to "&cComida"
+    set {-tr::es::cat.potions} to "&5Pociones"
+    set {-tr::es::cat.armor} to "&bArmaduras"
+    set {-tr::es::cat.weapons} to "&3Armas y herramientas"
+    set {-tr::es::cat.minerals} to "&9Minerales"
+    set {-tr::es::cat.redstone} to "&4Redstone y transporte"
+    set {-tr::es::cat.enchants} to "&dLibros de encantamientos"
+    set {-tr::es::cat.enchants.lore} to "&7Encantamientos vanilla 100%% funcionales en yunque"
+    set {-tr::es::cat.misc} to "&7Varios"
+    set {-tr::es::cat.spawners} to "&eSpawners"
+    set {-tr::es::cat.spawners.lore} to "&7Pag 1: &eSPAWNERS TOP &7| Mas paginas con todos"
+    set {-tr::es::page} to "&7Pagina"
+    set {-tr::es::buy} to "&7Clic izq: &acomprar 1 &7| Shift+izq: &acomprar 64"
+    set {-tr::es::buyone} to "&7Clic izq: &acomprar 1 libro"
+    set {-tr::es::buyonespawner} to "&7Clic izq: &acomprar 1 spawner"
+    set {-tr::es::sell} to "&7Clic der: &evender 1 &7| Shift+der: &evender todo"
+    set {-tr::es::buyprice} to "&7Compra: &a$"
+    set {-tr::es::sellprice} to "&7Venta: &e$"
+    set {-tr::es::balance} to "&7Tu dinero: &a$"
+    set {-tr::es::back} to "&cVolver"
+    set {-tr::es::prev} to "&ePagina anterior"
+    set {-tr::es::next} to "&ePagina siguiente"
+    set {-tr::es::bought} to "&aHas comprado &f"
+    set {-tr::es::sold} to "&aHas vendido &f"
+    set {-tr::es::for} to " &apor &f$"
+    set {-tr::es::nomoney} to "&cNo tienes dinero suficiente."
+    set {-tr::es::noitems} to "&cNo tienes ese objeto."
+    set {-tr::es::nospace} to "&cNo tienes espacio en el inventario."
+    set {-tr::es::sellitem} to "&aVender objetos"
+    set {-tr::es::sellitem.lore} to "&7Suelta aqui lo que quieras vender y pulsa confirmar"
+    set {-tr::es::sellmenu} to "&8Vender objetos"
+    set {-tr::es::confirm} to "&aConfirmar venta"
+    set {-tr::es::confirm.lore} to "&7Se venderan todos los objetos de arriba"
+    set {-tr::es::total} to "&7Total a recibir: "
+    set {-tr::es::nothing} to "&cNo hay objetos vendibles."
+    set {-tr::es::soldall} to "&aHas vendido tus objetos por &f$"
+    set {-tr::es::ah} to "&6Casa de subastas"
+    set {-tr::es::ah.lore} to "&7Pulsa para abrir &e/ah &7y vender a otros jugadores"
+
+    set {-tr::en::title} to "&8Shop"
+    set {-tr::en::cat.blocks} to "&aBlocks"
+    set {-tr::en::cat.wood} to "&6Wood"
+    set {-tr::en::cat.colors} to "&dColors & glass"
+    set {-tr::en::cat.decoration} to "&eDecoration & utility"
+    set {-tr::en::cat.farming} to "&2Nature & farming"
+    set {-tr::en::cat.food} to "&cFood"
+    set {-tr::en::cat.potions} to "&5Potions"
+    set {-tr::en::cat.armor} to "&bArmor"
+    set {-tr::en::cat.weapons} to "&3Weapons & tools"
+    set {-tr::en::cat.minerals} to "&9Minerals"
+    set {-tr::en::cat.redstone} to "&4Redstone & transport"
+    set {-tr::en::cat.enchants} to "&dEnchanted books"
+    set {-tr::en::cat.enchants.lore} to "&7Vanilla enchantments, 100%% anvil compatible"
+    set {-tr::en::cat.misc} to "&7Miscellaneous"
+    set {-tr::en::cat.spawners} to "&eSpawners"
+    set {-tr::en::cat.spawners.lore} to "&7Page 1: &eSPAWNERS TOP &7| More pages with all"
+    set {-tr::en::page} to "&7Page"
+    set {-tr::en::buy} to "&7Left click: &abuy 1 &7| Shift+left: &abuy 64"
+    set {-tr::en::buyone} to "&7Left click: &abuy 1 book"
+    set {-tr::en::buyonespawner} to "&7Left click: &abuy 1 spawner"
+    set {-tr::en::sell} to "&7Right click: &esell 1 &7| Shift+right: &esell all"
+    set {-tr::en::buyprice} to "&7Buy: &a$"
+    set {-tr::en::sellprice} to "&7Sell: &e$"
+    set {-tr::en::balance} to "&7Your money: &a$"
+    set {-tr::en::back} to "&cBack"
+    set {-tr::en::prev} to "&ePrevious page"
+    set {-tr::en::next} to "&eNext page"
+    set {-tr::en::bought} to "&aYou bought &f"
+    set {-tr::en::sold} to "&aYou sold &f"
+    set {-tr::en::for} to " &afor &f$"
+    set {-tr::en::nomoney} to "&cYou don't have enough money."
+    set {-tr::en::noitems} to "&cYou don't have that item."
+    set {-tr::en::nospace} to "&cYou don't have enough inventory space."
+    set {-tr::en::sellitem} to "&aSell items"
+    set {-tr::en::sellitem.lore} to "&7Drop anything you want to sell here and press confirm"
+    set {-tr::en::sellmenu} to "&8Sell items"
+    set {-tr::en::confirm} to "&aConfirm sale"
+    set {-tr::en::confirm.lore} to "&7All items above will be sold"
+    set {-tr::en::total} to "&7Total to receive: "
+    set {-tr::en::nothing} to "&cThere are no sellable items."
+    set {-tr::en::soldall} to "&aYou sold your items for &f$"
+    set {-tr::en::ah} to "&6Auction house"
+    set {-tr::en::ah.lore} to "&7Click to open &e/ah &7and sell to other players"
+
+    # ---------- Botones e iconos estaticos cacheados ----------
+    set {-shop::pane} to gray stained glass pane named " "
+    set {-shop::ypane} to yellow stained glass pane named " "
+    loop "es" and "en":
+        set {_l} to loop-value
+        set {-shop::btn::%{_l}%::prev} to arrow named {-tr::%{_l}%::prev}
+        set {-shop::btn::%{_l}%::next} to arrow named {-tr::%{_l}%::next}
+        set {-shop::btn::%{_l}%::backplain} to barrier named {-tr::%{_l}%::back}
+        set {-shop::btn::%{_l}%::sell} to hopper named {-tr::%{_l}%::sellitem} with lore {-tr::%{_l}%::sellitem.lore}
+        set {-shop::btn::%{_l}%::ah} to barrel named {-tr::%{_l}%::ah} with lore {-tr::%{_l}%::ah.lore}
+        set {-shop::btn::%{_l}%::confirm} to emerald block named {-tr::%{_l}%::confirm} with lore {-tr::%{_l}%::confirm.lore}
+        loop {-shop::cats::*}:
+            set {_c} to loop-value-2
+            set {_clore} to {-tr::%{_l}%::cat.%{_c}%.lore}
+            if {_clore} is set:
+                set {-shop::caticon::%{_l}%::%{_c}%} to {-shop::icon::%{_c}%} named {-tr::%{_l}%::cat.%{_c}%} with lore {_clore}
+            else:
+                set {-shop::caticon::%{_l}%::%{_c}%} to {-shop::icon::%{_c}%} named {-tr::%{_l}%::cat.%{_c}%}
+
+    # ---------- Tablas de clasificacion y precios ----------
+    set {-shop::woods::*} to "dark oak:6", "pale oak:9", "oak:1", "spruce:2", "birch:3", "jungle:4", "acacia:5", "mangrove:7", "cherry:8", "bamboo:10", "crimson:11" and "warped:12"
+    set {-shop::colors::*} to "light blue:4", "light gray:9", "white:1", "orange:2", "magenta:3", "yellow:5", "lime:6", "pink:7", "gray:8", "cyan:10", "purple:11", "blue:12", "brown:13", "green:14", "red:15" and "black:16"
+    set {-shop::mats::*} to "wooden:1", "stone:2", "copper:3", "iron:4", "gold:5", "diamond:6" and "netherite:7"
+
+    set {-shop::blkexact::*} to "air", "bedrock", "barrier", "light", "structure void", "structure block", "jigsaw block", "command block", "chain command block", "repeating command block", "command block minecart", "debug stick", "knowledge book", "spawner", "trial spawner", "vault", "end portal frame", "reinforced deepslate", "budding amethyst", "farmland" and "dirt path"
+    set {-shop::blksub::*} to "spawn egg", "spawner", "vault", "trial key", "spear", "heavy core", "wind charge", "tnt", "enchanted golden apple", "beacon" and "conduit"
+
+    set {-shop::catk::potions::*} to "potion", "tipped arrow", "arrow of", "water bottle" and "bottle of water"
+    set {-shop::catk::armor::*} to "helmet", "chestplate", "leggings", "boots", "turtle shell", "horse armor", "wolf armor" and "elytra"
+    set {-shop::catk::weapons::*} to "sword", "pickaxe", " axe", "shovel", " hoe", "arrow", "shield", "trident", "mace", "end crystal", "fishing rod", "shears", "flint and steel", "totem", "spyglass", "compass", "bucket", "saddle", "brush", "carrot on a stick", "on a stick", "wind charge", "firework rocket" and "bundle"
+    set {-shop::catk::minerals::*} to "ingot", "nugget", "raw iron", "raw copper", "raw gold", "diamond", "emerald", "coal", "lapis", "amethyst shard", "quartz", "netherite", "ancient debris", "iron block", "gold block", "copper block", "block of iron" and "block of gold"
+    set {-shop::catk::redstone::*} to "redstone", "piston", "observer", "repeater", "comparator", "hopper", "dropper", "dispenser", "lever", "button", "pressure plate", "tripwire", "daylight", "target", "note block", "tnt", "rail", "minecart", "lightning rod", "sculk sensor", "sculk shrieker", "crafter", "boat", "raft", "slime block", "honey block" and "lectern"
+    set {-shop::catk::food::*} to "apple", "bread", "beef", "porkchop", "chicken", "mutton", "rabbit", "cod", "salmon", "stew", "soup", "cookie", "cake", "pie", "melon slice", "carrot", "potato", "beetroot", "berries", "honey bottle", "dried kelp", "steak", "cooked", "chorus fruit", "milk", "rotten flesh", "spider eye", "pufferfish" and "tropical fish"
+    set {-shop::catk::woodp::*} to "planks", "log", "wood", "stairs", "slab", "fence", "door", "sign", "stem", "hyphae", "block" and "mosaic"
+    set {-shop::catk::colorp::*} to "wool", "carpet", "terracotta", "concrete", "stained glass", "banner", "bed", "candle", "shulker box" and "dye"
+    set {-shop::catk::deco::*} to "candle", "painting", "item frame", "flower pot", "head", "skull", "lantern", "torch", "campfire", "sign", "bookshelf", "armor stand", "jukebox", "cauldron", "glass", "carpet", "banner", "chain", "shulker box", "pot", "frog", "lodestone", "end rod", "glow lichen", "froglight", "sea lantern", "shroomlight", "crying obsidian", "respawn anchor", "beacon", "conduit", "enchanting table", "brewing stand", "crafting table", "furnace", "smoker", "blast furnace", "loom", "stonecutter", "grindstone", "smithing table", "cartography table", "fletching table", "barrel", "chest", "ender chest", "anvil", "bell", "decorated pot", "scaffolding" and "ladder"
+    set {-shop::catk::farming::*} to "seeds", "sapling", "wheat", "bone meal", "sugar cane", "bamboo", "cactus", "pumpkin", "melon", "cocoa", "vine", "kelp", "nether wart", "mushroom", "leaves", "azalea", "hay bale", "composter", "egg", "leather", "feather", "string", "bone", "slime ball", "grass", "moss", "mangrove roots", "propagule", "spore blossom", "dripleaf", "sugar", "fungus", "roots", "sprouts", "weeping vines", "twisting vines", "lily pad", "frogspawn", "flower", "tulip", "orchid", "allium", "azure bluet", "oxeye", "cornflower", "lily", "rose", "peony", "lilac", "dandelion", "poppy", "fern", "coral", "sea pickle", "torchflower", "pitcher", "eyeblossom", "petals", "wither rose" and "sunflower"
+    set {-shop::catk::blocks::*} to "stone", "cobble", "planks", "log", "wood", "bricks", "brick", "deepslate", "andesite", "diorite", "granite", "tuff", "dirt", "sand", "gravel", "clay", "sandstone", "netherrack", "basalt", "blackstone", "prismarine", "purpur", "end stone", "obsidian", "slab", "stairs", "wall", "fence", "door", "trapdoor", "snow", "ice", "mud", "copper", "stem", "hyphae", "mycelium", "podzol", "calcite", "dripstone", "soul", "magma", "bone block", "plank", "iron bars", "glazed", "nylium", "sponge" and "cobweb"
+
+    set {-shop::rules::special::*} to "elytra:1000000", "dragon egg:500000", "nether star:150000", "dragon head:100000", "beacon:75000", "heavy core:30000", "wither skeleton skull:25000", "trident:25000", "enchanted golden apple:25000", "conduit:25000", "recovery compass:20000", "netherite upgrade:15000", "totem:12000", "netherite scrap:12000", "ancient debris:10000", "heart of the sea:8000", "sniffer egg:5000", "turtle egg:1500", "wither rose:3000", "shulker shell:2000" and "shulker:4500"
+    set {-shop::rules::tools::*} to "mace:10000000", "end crystal:6000", "spectral arrow:60", "arrow:15", "shield:450", "fishing rod:150", "shears:700", "flint and steel:400", "spyglass:400", "compass:1500", "bucket:1100", "saddle:1500", "brush:250", "bundle:400", "on a stick:300", "wind charge:150", "firework rocket:120", "wolf armor:800", "turtle shell:3000" and "turtle helmet:3000"
+    set {-shop::rules::redstone::*} to "tnt:700", "heavy weighted:700", "light weighted:1200", "powered rail:650", "detector rail:250", "activator rail:280", "rail:130", "redstone block:540", "redstone lamp:450", "redstone torch:80", "sticky piston:700", "piston:480", "observer:450", "repeater:300", "comparator:600", "hopper:2000", "dropper:150", "dispenser:300", "lever:30", "button:20", "pressure plate:50", "tripwire:380", "daylight:900", "target:350", "note block:150", "lightning rod:300", "sculk sensor:1500", "sculk shrieker:3000", "crafter:2200", "chest boat:160", "chest raft:160", "boat:40", "raft:40", "slime block:1800", "honey block:800", "lectern:400" and "redstone:60"
+    set {-shop::rules::food::*} to "golden apple:5000", "golden carrot:700", "glistering:600", "foot:600", "lingering:800", "splash:400", "potion:300", "cooked cod:40", "cooked salmon:40", "cooked:50", "stew:120", "soup:120", "cake:500", "pie:150", "bread:40", "cookie:15", "baked potato:35", "poisonous:10", "rotten flesh:8", "spider eye:40", "pufferfish:120", "tropical fish:100", "honey bottle:150", "chorus fruit:150", "dried kelp:15", "melon slice:12", "apple:40", "berries:25", "beef:25", "porkchop:25", "chicken:20", "mutton:20", "rabbit:20", "cod:20", "salmon:25", "carrot:20", "potato:20" and "beetroot:20"
+    set {-shop::rules::farm::*} to "coral block:120", "coral:80", "sea pickle:60", "rose bush:40", "peony:40", "lilac:40", "sunflower:40", "eyeblossom:100", "fern:15", "flower:20", "torchflower:150", "pitcher:150", "seeds:8", "sapling:25", "propagule:30", "hay bale:135", "bone block:180", "bone meal:15", "bone:20", "slime ball:200", "frogspawn:800", "spore blossom:600", "azalea:120", "dripleaf:100", "fungus:60", "nether wart:80", "mushroom:40", "composter:60", "leather:60", "carved pumpkin:50", "pumpkin:30", "melon:100", "cocoa:40", "lily pad:40", "moss:35", "mangrove roots:30", "cactus:20", "feather:20", "string:20", "egg:20", "vine:20", "wheat:15", "sugar:15", "grass block:15", "kelp:12", "grass:12", "bamboo:8" and "leaves:8"
+    set {-shop::rules::blkf1::*} to "iron door:700", "iron trapdoor:1400", "iron bars:130", "glowstone dust:100", "glowstone:400", "magma cream:300", "prismarine shard:150", "prismarine crystals:200", "clay ball:20", "snowball:10", "sponge:1500", "cobweb:150", "nylium:120", "blue ice:1800" and "packed ice:200"
+    set {-shop::rules::blks1::*} to "obsidian:180", "copper:200", "prismarine brick:400", "prismarine:150", "purpur:200", "end stone brick:50", "end stone:40", "red nether brick:80", "nether brick:40", "mud brick:40", "mossy:40", "stone brick:20", "deepslate brick:30", "deepslate tile:30", "blackstone:20", "brick:100", "sandstone:25", "calcite:30", "dripstone:20", "tuff:15" and "basalt:20"
+    set {-shop::rules::blkf2::*} to "magma:120", "soul:25", "mycelium:40", "clay:40", "ice:60", "snow:10", "podzol:15", "mud:12", "dirt:10", "gravel:10" and "sand:10"
+    set {-shop::rules::blks2::*} to "netherrack:8", "deepslate:14", "cobblestone:10", "andesite:12", "diorite:12", "granite:12", "stone:12" and "planks:6"
+    set {-shop::rules::blkf3::*} to "trapdoor:30", "door:40", "fence:15", "log:20", "wood:20", "stem:20" and "hyphae:20"
+    set {-shop::rules::deco::*} to "lodestone:45000", "respawn anchor:6000", "enchanting table:9000", "anvil:11000", "ender chest:3500", "jukebox:4200", "bell:3000", "froglight:3000", "cauldron:2500", "blast furnace:2000", "sea lantern:1000", "crying obsidian:800", "smithing table:750", "tinted glass:700", "brewing stand:600", "wither rose:3000", "banner pattern:400", "player head:1000", "skull:3000", "head:3000", "bookshelf:400", "stonecutter:400", "end rod:350", "chain:430", "lantern:300", "shroomlight:300", "banner:200", "glow item frame:200", "decorated pot:200", "pottery sherd:1000", "smoker:180", "bed:150", "campfire:120", "glazed terracotta:120", "coral block:120", "grindstone:100", "cartography table:100", "coral:80", "furnace:80", "painting:80", "armor stand:80", "hanging sign:80", "item frame:90", "loom:70", "candle:60", "flower pot:60", "sea pickle:60", "fletching table:60", "chest:50", "terracotta:50", "wool:40", "concrete:40", "glow lichen:40", "barrel:40", "scaffolding:40", "soul torch:40", "rose bush:40", "peony:40", "lilac:40", "sign:30", "glass bottle:20", "glass pane:8", "glass:25", "crafting table:25", "carpet:20", "ladder:20", "dye:15", "fern:15" and "torch:10"
+    set {-shop::rules::misc::*} to "echo shard:2000", "breeze rod:2500", "end crystal:6000", "enchanted book:3000", "ender eye:1500", "ghast tear:1500", "nautilus shell:1500", "dragon's breath:1500", "dragon breath:1500", "music disc:1200", "disc fragment:1200", "name tag:1000", "phantom membrane:700", "ender pearl:600", "scute:600", "blaze rod:500", "bottle o' enchanting:400", "blaze powder:250", "glow ink sac:200", "lead:200", "map:150", "gunpowder:120", "book:120", "firework star:100", "fire charge:100", "ink sac:60", "paper:20", "flint:15" and "stick:6"
+    set {-shop::rules::pot::*} to "night vision:200", "invisibility:300", "leaping:150", "jump:150", "fire resistance:300", "swiftness:150", "speed:150", "slowness:150", "water breathing:200", "healing:200", "health:200", "harming:200", "damage:200", "poison:200", "regeneration:400", "strength:400", "weakness:150", "luck:500", "slow falling:250", "turtle master:600", "awkward:80", "thick:60", "mundane:60" and "water:20"
+
+    # ---------- Clasificacion, ordenamiento y cache de precios + GUIs ----------
+    set {-shop::seq} to 0
+    loop all items:
+        set {_i} to loop-value
+        set {_n} to "%{_i}%"
+        if shopBlockedName({_n}) is true:
+            set {-shop::blocked::%{_n}%} to true
+            continue loop
+        if {_n} is "enchanted book":
+            continue loop
+        set {_c} to shopCategoryName({_n})
+        if {_c} is "potions":
+            continue loop
+        set {-shop::price::%{_n}%} to shopCalcPrice({_n}, {_c})
+        shopAdd({_c}, shopRank({_c}, {_n}), {_i})
+    shopAddPotions()
+    loop {-shop::cats::*}:
+        if loop-value is not "enchants" or "spawners":
+            loop {-shop::tmp::%loop-value%::*}:
+                add loop-value-2 to {-shop::items::%loop-value-1%::*}
+            send "&a[Tienda] %loop-value%: %size of {-shop::items::%loop-value%::*}% objetos" to console
+    shopAddEnchants()
+    shopAddSpawners()
+    loop {-shop::cats::*}:
+        if loop-value is not "spawners":
+            shopBuildCatGui("es", loop-value)
+            shopBuildCatGui("en", loop-value)
+    delete {-shop::tmp::*}
+    delete {-shop::seq}
+
+# ============================================================
+#  UTILIDADES GENERALES E IDIOMA
+# ============================================================
+function shopCatCfg(idx: number, c: text, slot: number, icon: itemtype, base: number):
+    set {-shop::cats::%{_idx}%} to {_c}
+    set {-shop::slot::%{_c}%} to {_slot}
+    set {-shop::slotcat::%{_slot}%} to {_c}
+    set {-shop::icon::%{_c}%} to {_icon}
+    set {-shop::base::%{_c}%} to {_base}
+
+function shopLang(p: player) :: text:
+    set {_l} to {lang::%uuid of {_p}%}      # <<<<  tu variable de idioma
+    if {_l} is set:
+        if lowercase {_l} is "en":
+            return "en"
+    return "es"
+
+function shopTr(p: player, k: text) :: text:
+    set {_l} to shopLang({_p})
+    set {_r} to {-tr::%{_l}%::%{_k}%}
+    if {_r} is not set:
+        set {_r} to {-tr::es::%{_k}%}
+    if {_r} is not set:
+        set {_r} to {_k}
+    return {_r}
+
+function shopHasAny(n: text, keys: texts) :: boolean:
+    loop {_keys::*}:
+        if {_n} contains loop-value:
+            return true
+    return false
+
+function shopMatchNum(n: text, rules: texts, def: number) :: number:
+    loop {_rules::*}:
+        set {_kv::*} to split loop-value at ":"
+        if {_n} contains {_kv::1}:
+            return ({_kv::2} parsed as number)
+    return {_def}
+
+function shopHasSpace(p: player) :: boolean:
+    loop 36 times:
+        set {_s} to slot (loop-number - 1) of {_p}'s inventory
+        if {_s} is not set:
+            return true
+        if {_s} is air:
+            return true
+    return false
+
+function shopReturnSell(p: player, inv: inventory):
+    loop 45 times:
+        set {_s} to loop-number - 1
+        set {_it} to slot {_s} of {_inv}
+        if {_it} is not air:
+            set slot {_s} of {_inv} to air
+            if {_p} can hold {_it}:
+                give {_it} to {_p}
+            else:
+                drop {_it} at {_p}
+
+function shopBuildCatGui(l: text, c: text):
+    set {_bp} to {-tr::%{_l}%::buyprice}
+    set {_sp} to {-tr::%{_l}%::sellprice}
+    set {_sell} to {-tr::%{_l}%::sell}
+    set {_buy} to {-tr::%{_l}%::buy}
+    if {_c} is "enchants":
+        set {_buy} to {-tr::%{_l}%::buyone}
+    loop {-shop::items::%{_c}%::*}:
+        set {_idx} to loop-index
+        set {_it} to loop-value
+        if {_c} is "enchants":
+            set {_price} to {-shop::ench::price::%{_idx}%}
+        else:
+            set {_price} to shopPrice({_it})
+        set {_sellv} to round({_price} * 25) / 100
+        set lore of {_it} to "%{_bp}%&a%{_price}%", "%{_sp}%&e%{_sellv}%", " ", {_buy} and {_sell}
+        set {-shop::gui::%{_l}%::%{_c}%::%{_idx}%} to {_it}
+
+function shopBuildSpawnerGui():
+    delete {-shop::gui::es::spawners::*}
+    delete {-shop::gui::en::spawners::*}
+    loop "es" and "en":
+        set {_l} to loop-value
+        set {_bp} to {-tr::%{_l}%::buyprice}
+        set {_buy} to {-tr::%{_l}%::buyonespawner}
+        loop {-shop::spawnerstop::*}:
+            set {_spIdx} to loop-value-2
+            set {_it} to {-shop::items::spawners::%{_spIdx}%}
+            if {-shop::spawner::name::%{_spIdx}%} is set:
+                set {_it} to {_it} named "%{-shop::spawner::name::%{_spIdx}%}%"
+            set lore of {_it} to "&e&l[SPAWNER TOP]", " ", "%{_bp}%&a%{-shop::spawner::price::%{_spIdx}%}%", " " and {_buy}
+            set {-shop::gui::%{_l}%::spawners::%{_spIdx}%} to {_it}
+        loop {-shop::spawnersrest::*}:
+            set {_spIdx} to loop-value-2
+            set {_it} to {-shop::items::spawners::%{_spIdx}%}
+            if {-shop::spawner::mode::%{_spIdx}%} is "ss":
+                if {-shop::spawner::name::%{_spIdx}%} is set:
+                    set {_it} to {_it} named "%{-shop::spawner::name::%{_spIdx}%}%"
+            set {_priceLine} to "%{_bp}%&a%{-shop::spawner::price::%{_spIdx}%}%"
+            if lore of {_it} is set:
+                add " ", {_priceLine}, " " and {_buy} to lore of {_it}
+            else:
+                set lore of {_it} to {_priceLine}, " " and {_buy}
+            set {-shop::gui::%{_l}%::spawners::%{_spIdx}%} to {_it}
+
+# ============================================================
+#  BLOQUEO Y CATEGORIZACION
+# ============================================================
+function shopBlockedName(n: text) :: boolean:
+    loop {-shop::blkexact::*}:
+        if {_n} is loop-value:
+            return true
+    if shopHasAny({_n}, {-shop::blksub::*}) is true:
+        return true
+    if {_n} ends with " egg":
+        if {_n} is not "turtle egg" or "sniffer egg" or "dragon egg":
+            return true
+    return false
+
+function shopBlocked(i: itemtype) :: boolean:
+    set {_n} to "%{_i}%"
+    if {-shop::blocked::%{_n}%} is true:
+        return true
+    if {-shop::price::%{_n}%} is set:
+        return false
+    return shopBlockedName({_n})
+
+function shopCategoryName(n: text) :: text:
+    if {_n} contains "enchanted book":
+        return "enchants"
+    if shopHasAny({_n}, {-shop::catk::potions::*}) is true:
+        return "potions"
+    if shopHasAny({_n}, {-shop::catk::armor::*}) is true:
+        return "armor"
+    if {_n} is "bow" or "crossbow":
+        return "weapons"
+    if shopHasAny({_n}, {-shop::catk::weapons::*}) is true:
+        return "weapons"
+    if {_n} ends with " ore":
+        return "minerals"
+    if shopHasAny({_n}, {-shop::catk::minerals::*}) is true:
+        return "minerals"
+    if shopHasAny({_n}, {-shop::catk::redstone::*}) is true:
+        return "redstone"
+    if shopHasAny({_n}, {-shop::catk::food::*}) is true:
+        return "food"
+    if shopMatchNum({_n}, {-shop::woods::*}, 0) > 0:
+        if {_n} does not contain "wart":
+            if shopHasAny({_n}, {-shop::catk::woodp::*}) is true:
+                return "wood"
+    if {_n} is "glass" or "glass pane" or "tinted glass" or "terracotta":
+        return "colors"
+    if shopMatchNum({_n}, {-shop::colors::*}, 0) > 0:
+        if shopHasAny({_n}, {-shop::catk::colorp::*}) is true:
+            return "colors"
+    if shopHasAny({_n}, {-shop::catk::deco::*}) is true:
+        return "decoration"
+    if shopHasAny({_n}, {-shop::catk::farming::*}) is true:
+        return "farming"
+    if shopHasAny({_n}, {-shop::catk::blocks::*}) is true:
+        return "blocks"
+    return "misc"
+
+# ============================================================
+#  PRECIOS (cacheados al cargar + fallback para items con NBT)
+# ============================================================
+function shopPrice(i: itemtype) :: number:
+    set {_n} to "%{_i}%"
+    if {_n} contains "enchanted book":
+        return shopPriceEnchantBook({_i})
+    if {-shop::price::%{_n}%} is set:
+        return {-shop::price::%{_n}%}
+    return shopCalcPrice({_n}, shopCategoryName({_n}))
+
+function shopCalcPrice(n: text, c: text) :: number:
+    set {_p} to shopMatchNum({_n}, {-shop::rules::special::*}, 0)
+    if {_p} > 0:
+        return {_p}
+    if {_c} is "potions":
+        set {_p} to shopPricePotion({_n})
+    else if {_c} is "armor" or "weapons":
+        set {_p} to shopPriceTools({_n})
+    else if {_c} is "minerals":
+        set {_p} to shopPriceMinerals({_n})
+    else if {_c} is "redstone":
+        if {_n} contains "minecart":
+            if {_n} contains "tnt":
+                set {_p} to 2500
+            else:
+                set {_p} to 1800
+        else:
+            set {_p} to shopMatchNum({_n}, {-shop::rules::redstone::*}, 0)
+    else if {_c} is "food":
+        set {_p} to shopMatchNum({_n}, {-shop::rules::food::*}, 0)
+    else if {_c} is "farming":
+        set {_p} to shopMatchNum({_n}, {-shop::rules::farm::*}, 0)
+    else if {_c} is "blocks" or "wood":
+        set {_p} to shopPriceBlocks({_n})
+    else if {_c} is "decoration" or "colors":
+        set {_p} to shopMatchNum({_n}, {-shop::rules::deco::*}, 0)
+    else if {_c} is "misc":
+        set {_p} to shopMatchNum({_n}, {-shop::rules::misc::*}, 0)
+    if {_p} > 0:
+        return {_p}
+    return {-shop::base::%{_c}%}
+
+function shopPriceTools(n: text) :: number:
+    if {_n} is "bow":
+        return 100
+    if {_n} is "crossbow":
+        return 600
+    set {_p} to shopMatchNum({_n}, {-shop::rules::tools::*}, 0)
+    if {_p} > 0:
+        return {_p}
+    if {_n} contains "horse armor":
+        if {_n} contains "leather":
+            return 400
+        if {_n} contains "gold":
+            return 2000
+        if {_n} contains "diamond":
+            return 7000
+        return 1200
+    set {_u} to 0
+    set {_arm} to false
+    if {_n} contains "sword" or " hoe":
+        set {_u} to 2
+    else if {_n} contains "pickaxe" or " axe":
+        set {_u} to 3
+    else if {_n} contains "shovel":
+        set {_u} to 1
+    else if {_n} contains "helmet":
+        set {_u} to 5
+        set {_arm} to true
+    else if {_n} contains "chestplate":
+        set {_u} to 8
+        set {_arm} to true
+    else if {_n} contains "leggings":
+        set {_u} to 7
+        set {_arm} to true
+    else if {_n} contains "boots":
+        set {_u} to 4
+        set {_arm} to true
+    if {_u} is 0:
+        return 0
+    if {_arm} is true:
+        if {_n} contains "netherite":
+            return ({_u} * 8000) + 120000
+        if {_n} contains "diamond":
+            return {_u} * 8000
+        if {_n} contains "gold":
+            return {_u} * 900
+        if {_n} contains "iron":
+            return {_u} * 700
+        if {_n} contains "chainmail":
+            return {_u} * 500
+    if {_n} contains "netherite":
+        return ({_u} * 4000) + 40000
+    if {_n} contains "diamond":
+        return {_u} * 4000
+    if {_n} contains "gold":
+        return {_u} * 600
+    if {_n} contains "iron":
+        return {_u} * 350
+    if {_n} contains "chainmail":
+        return {_u} * 250
+    if {_n} contains "copper":
+        return {_u} * 90
+    if {_n} contains "leather":
+        return {_u} * 40
+    if {_n} contains "stone" or "wooden":
+        return {_u} * 20
+    return {_u} * 100
+
+function shopPriceMinerals(n: text) :: number:
+    set {_m} to 1
+    if {_n} contains "block":
+        set {_m} to 9
+    set {_raw} to false
+    if {_n} ends with " ore":
+        set {_m} to 1
+        set {_raw} to true
+    if {_n} contains "raw":
+        set {_raw} to true
+    if {_n} contains "nugget":
+        if {_n} contains "gold":
+            return 70
+        if {_n} contains "iron":
+            return 40
+        return 10
+    if {_n} contains "netherite":
+        return 40000 * {_m}
+    if {_n} contains "diamond":
+        return 4000 * {_m}
+    if {_n} contains "emerald":
+        return 2500 * {_m}
+    if {_n} contains "redstone":
+        return 60
+    if {_n} contains "quartz":
+        if {_n} ends with " ore" or "quartz":
+            return 250
+        if {_n} contains "slab":
+            return 500
+        if {_n} contains "stairs":
+            return 750
+        return 1000
+    if {_n} contains "amethyst":
+        return 200
+    if {_n} contains "lapis":
+        return 150 * {_m}
+    if {_n} contains "coal":
+        return 80 * {_m}
+    if {_n} contains "copper":
+        if {_raw} is true:
+            return 70 * {_m}
+        if {_n} contains "ingot":
+            return 90
+        if {_n} contains "block":
+            return 810
+        return 200
+    if {_n} contains "gold":
+        if {_raw} is true:
+            return 480 * {_m}
+        return 600 * {_m}
+    if {_n} contains "iron":
+        if {_raw} is true:
+            return 280 * {_m}
+        return 350 * {_m}
+    return 0
+
+function shopPriceBlocks(n: text) :: number:
+    set {_m} to 1
+    if {_n} contains "slab":
+        set {_m} to 0.5
+    else if {_n} contains "stairs":
+        set {_m} to 0.75
+    if {_n} is "brick":
+        return 25
+    set {_p} to shopMatchNum({_n}, {-shop::rules::blkf1::*}, 0)
+    if {_p} > 0:
+        return {_p}
+    set {_p} to shopMatchNum({_n}, {-shop::rules::blks1::*}, 0)
+    if {_p} > 0:
+        return {_p} * {_m}
+    set {_p} to shopMatchNum({_n}, {-shop::rules::blkf2::*}, 0)
+    if {_p} > 0:
+        return {_p}
+    set {_p} to shopMatchNum({_n}, {-shop::rules::blks2::*}, 0)
+    if {_p} > 0:
+        return {_p} * {_m}
+    set {_p} to shopMatchNum({_n}, {-shop::rules::blkf3::*}, 0)
+    if {_p} > 0:
+        return {_p}
+    return 12 * {_m}
+
+function shopPricePotion(n: text) :: number:
+    set {_b} to shopMatchNum({_n}, {-shop::rules::pot::*}, 300)
+    if {_n} contains "long":
+        set {_b} to {_b} * 1.5
+    if {_n} contains "extended":
+        set {_b} to {_b} * 1.5
+    if {_n} contains "strong":
+        set {_b} to {_b} * 1.6
+    if {_n} contains "upgraded":
+        set {_b} to {_b} * 1.6
+    if {_n} contains "arrow":
+        return round((({_b} * 1.25 + 500) / 8) + 15)
+    if {_n} contains "lingering":
+        return round({_b} * 1.25 + 500)
+    if {_n} contains "splash":
+        return round({_b} * 1.25)
+    return round({_b})
+
+# ============================================================
+#  ORDEN DENTRO DE CADA CATEGORIA
+# ============================================================
+function shopAdd(c: text, rank: number, i: itemtype):
+    add 1 to {-shop::seq}
+    set {-shop::tmp::%{_c}%::%({_rank} * 10000) + {-shop::seq}%} to {_i}
+
+function shopRank(c: text, n: text) :: number:
+    if {_c} is "armor":
+        if {_n} contains "wolf armor":
+            return 1100
+        if {_n} contains "horse armor":
+            if {_n} contains "leather":
+                return 1000
+            if {_n} contains "iron":
+                return 1010
+            if {_n} contains "gold":
+                return 1020
+            return 1030
+        if {_n} contains "elytra":
+            return 900
+        if {_n} contains "turtle":
+            return 800
+        set {_ar::*} to "leather:1", "chainmail:2", "copper:3", "iron:4", "gold:5", "diamond:6" and "netherite:7"
+        set {_ap::*} to "helmet:1", "chestplate:2", "leggings:3" and "boots:4"
+        return (shopMatchNum({_n}, {_ar::*}, 9) * 10) + shopMatchNum({_n}, {_ap::*}, 5)
+
+    if {_c} is "weapons":
+        set {_wt::*} to "sword:1", " axe:2", "pickaxe:4", "shovel:5" and " hoe:6"
+        set {_t} to shopMatchNum({_n}, {_wt::*}, 0)
+        if {_t} > 0:
+            return ({_t} * 10) + shopMatchNum({_n}, {-shop::mats::*}, 9)
+        if {_n} is "bow":
+            return 30
+        if {_n} is "crossbow":
+            return 31
+        if {_n} contains "spectral arrow":
+            return 33
+        set {_wr::*} to "arrow:32", "shield:34", "trident:35", "totem:36", "mace:37", "end crystal:38", "fishing rod:70", "on a stick:71", "shears:72", "flint and steel:73", "brush:74", "spyglass:75", "compass:76", "bucket:77", "saddle:78", "firework rocket:79" and "bundle:80"
+        return shopMatchNum({_n}, {_wr::*}, 99)
+
+    if {_c} is "minerals":
+        set {_mr::*} to "coal:1", "copper:2", "iron:3", "gold:4", "lapis:5", "redstone:6", "quartz:7", "amethyst:8", "emerald:9", "diamond:10", "ancient debris:11" and "netherite:12"
+        set {_m} to shopMatchNum({_n}, {_mr::*}, 20)
+        set {_f} to 6
+        if {_n} ends with " ore":
+            set {_f} to 3
+            if {_n} contains "deepslate":
+                set {_f} to 4
+        else if {_n} contains "raw":
+            set {_f} to 1
+            if {_n} contains "block":
+                set {_f} to 2
+        else if {_n} contains "nugget":
+            set {_f} to 5
+        else if {_n} contains "block":
+            set {_f} to 7
+        return ({_m} * 10) + {_f}
+
+    if {_c} is "redstone":
+        if {_n} is "redstone" or "redstone dust":
+            return 1
+        set {_rr::*} to "redstone torch:2", "redstone block:3", "redstone lamp:4", "repeater:5", "comparator:6", "observer:7", "sticky piston:9", "piston:8", "dispenser:10", "dropper:11", "hopper minecart:42", "hopper:12", "crafter:13", "lever:14", "button:15", "pressure plate:16", "tripwire:17", "target:18", "daylight:19", "lightning rod:20", "sculk sensor:21", "sculk shrieker:22", "note block:23", "tnt minecart:43", "tnt:24", "slime block:25", "honey block:26", "lectern:27", "powered rail:31", "detector rail:32", "activator rail:33", "rail:30", "minecart:40", "chest boat:51", "chest raft:51", "boat:50" and "raft:50"
+        return shopMatchNum({_n}, {_rr::*}, 99)
+
+    if {_c} is "food":
+        set {_fr::*} to "enchanted golden apple:81", "golden apple:80", "golden carrot:82", "glistering:83", "honey bottle:84", "chorus fruit:85", "rotten flesh:70", "spider eye:71", "poisonous:72", "mushroom stew:60", "suspicious stew:61", "rabbit stew:62", "beetroot soup:63", "milk:90", "baked potato:7", "melon slice:2", "sweet berries:3", "glow berries:4", "apple:1", "carrot:5", "potato:6", "beetroot:8", "dried kelp:9", "bread:10", "cookie:11", "pumpkin pie:13" and "cake:12"
+        set {_v} to shopMatchNum({_n}, {_fr::*}, 0)
+        if {_v} > 0:
+            return {_v}
+        set {_k} to 0
+        if {_n} contains "cooked" or "steak":
+            set {_k} to 1
+        if {_n} contains "beef":
+            return 20 + {_k}
+        if {_n} contains "steak":
+            return 21
+        if {_n} contains "porkchop":
+            return 22 + {_k}
+        if {_n} contains "mutton":
+            return 24 + {_k}
+        if {_n} contains "chicken":
+            return 26 + {_k}
+        if {_n} contains "rabbit":
+            return 28 + {_k}
+        if {_n} contains "cod":
+            return 30 + {_k}
+        if {_n} contains "salmon":
+            return 32 + {_k}
+        if {_n} contains "tropical fish":
+            return 34
+        if {_n} contains "pufferfish":
+            return 35
+        return 99
+
+    if {_c} is "wood":
+        set {_wt} to shopMatchNum({_n}, {-shop::woods::*}, 0)
+        set {_s} to 0
+        if {_n} contains "stripped":
+            set {_s} to 1
+        set {_wr::*} to "planks:5", "mosaic:5", "stairs:6", "slab:7", "fence gate:9", "fence:8", "trapdoor:11", "door:10", "hanging sign:13" and "sign:12"
+        set {_p} to shopMatchNum({_n}, {_wr::*}, 0)
+        if {_p} is 0:
+            if {_n} contains "log" or "stem" or "block":
+                set {_p} to 1 + {_s}
+            else if {_n} contains "wood" or "hyphae":
+                set {_p} to 3 + {_s}
+            else:
+                set {_p} to 20
+        return ({_wt} * 100) + {_p}
+
+    if {_c} is "colors":
+        if {_n} is "glass":
+            set {_t} to 1
+        else if {_n} is "glass pane":
+            set {_t} to 2
+        else if {_n} is "tinted glass":
+            set {_t} to 3
+        else:
+            set {_cr::*} to "stained glass pane:5", "stained glass:4", "wool:6", "carpet:7", "glazed terracotta:9", "terracotta:8", "concrete powder:11", "concrete:10", "banner:12", "bed:13", "candle:14", "shulker box:15" and "dye:16"
+            set {_t} to shopMatchNum({_n}, {_cr::*}, 99)
+        return ({_t} * 100) + shopMatchNum({_n}, {-shop::colors::*}, 0)
+
+    if {_c} is "decoration":
+        set {_dr::*} to "crafting table:1", "blast furnace:3", "smoker:4", "furnace:2", "stonecutter:5", "smithing table:6", "loom:7", "cartography table:8", "fletching table:9", "grindstone:10", "anvil:11", "enchanting table:12", "bookshelf:13", "brewing stand:14", "cauldron:15", "barrel:16", "ender chest:18", "chest:17", "jukebox:19", "bell:20", "beacon:21", "conduit:22", "lodestone:23", "respawn anchor:24", "soul torch:31", "torch:30", "soul lantern:33", "sea lantern:34", "lantern:32", "soul campfire:36", "campfire:35", "candle:37", "end rod:38", "glow lichen:39", "shroomlight:40", "froglight:41", "crying obsidian:42", "hanging sign:51", "sign:50", "painting:52", "glow item frame:54", "item frame:53", "armor stand:55", "flower pot:56", "decorated pot:57", "pottery sherd:58", "banner pattern:59", "banner:60", "player head:61", "head:62", "skull:63", "ladder:64", "scaffolding:65", "chain:66", "carpet:67", "glass bottle:68" and "glass:69"
+        return shopMatchNum({_n}, {_dr::*}, 99)
+
+    if {_c} is "farming":
+        set {_f1::*} to "torchflower seeds:2", "pitcher pod:3" and "seeds:1"
+        set {_v} to shopMatchNum({_n}, {_f1::*}, 0)
+        if {_v} > 0:
+            return {_v}
+        if {_n} contains "sapling":
+            return 10 + shopMatchNum({_n}, {-shop::woods::*}, 0)
+        if {_n} contains "propagule":
+            return 24
+        if {_n} contains "azalea leaves":
+            return 98
+        if {_n} contains "leaves":
+            return 80 + shopMatchNum({_n}, {-shop::woods::*}, 0)
+        set {_f2::*} to "azalea:26", "wheat:40", "hay bale:41", "carved pumpkin:43", "pumpkin:42", "melon:44", "sugar cane:45", "sugar:46", "bamboo:47", "cactus:48", "cocoa:49", "nether wart:50", "kelp:51", "sea pickle:52", "coral:53", "mushroom:60", "fungus:61", "composter:62", "dandelion:71", "poppy:72", "blue orchid:73", "allium:74", "azure bluet:75", "tulip:76", "oxeye daisy:77", "cornflower:78", "lily of the valley:79", "torchflower:80", "eyeblossom:81", "sunflower:82", "lilac:83", "rose bush:84", "peony:85", "pink petals:86", "wither rose:87", "flower:88", "vine:90", "fern:91", "grass:92", "moss:93", "mangrove roots:94", "spore blossom:95", "dripleaf:96", "lily pad:97", "leather:100", "feather:101", "string:102", "bone block:104", "bone meal:105", "bone:103", "slime ball:106", "frogspawn:108" and "egg:107"
+        return shopMatchNum({_n}, {_f2::*}, 99)
+
+    if {_c} is "blocks":
+        set {_f} to 99
+        set {_i} to 0
+        loop "dirt", "podzol", "mycelium", "mud brick", "mud", "clay", "sandstone", "sand", "gravel", "packed ice", "blue ice", "ice", "snow", "deepslate brick", "deepslate tile", "deepslate", "end stone brick", "end stone", "red nether brick", "nether brick", "netherrack", "soul", "magma", "nylium", "blackstone", "basalt", "cobblestone", "stone brick", "glowstone", "stone", "andesite", "diorite", "granite", "tuff", "calcite", "dripstone", "obsidian", "prismarine brick", "prismarine", "purpur", "brick", "copper", "iron bars", "sponge" and "cobweb":
+            add 1 to {_i}
+            if {_n} contains loop-value:
+                set {_f} to {_i}
+                exit loop
+        set {_vr::*} to "polished:1", "smooth:2", "chiseled:3", "cracked:4", "mossy:5", "cut :6" and "gilded:7"
+        set {_sr::*} to "stairs:1", "slab:2" and "wall:3"
+        return ({_f} * 100) + (shopMatchNum({_n}, {_vr::*}, 0) * 10) + shopMatchNum({_n}, {_sr::*}, 0)
+
+    if {_c} is "misc":
+        set {_i} to 0
+        loop "ender pearl", "ender eye", "blaze rod", "blaze powder", "ghast tear", "magma cream", "phantom membrane", "gunpowder", "nautilus shell", "scute", "echo shard", "breeze rod", "heavy core", "nether star", "end crystal", "heart of the sea", "dragon", "enchanted book", "bottle o' enchanting", "name tag", "lead", "book", "paper", "map", "flint", "stick", "ink sac", "firework star", "fire charge", "disc fragment" and "music disc":
+            add 1 to {_i}
+            if {_n} contains loop-value:
+                return {_i}
+        return 99
+    return 0
+
+# ============================================================
+#  POCIONES
+# ============================================================
+function shopTryParse(form: text, name: text, pre: texts) :: itemtype:
+    loop {_pre::*}:
+        set {_x} to ("%{_form}% of %loop-value%%{_name}%" parsed as itemtype)
+        if {_x} is set:
+            return {_x}
+        set {_x} to ("%loop-value%%{_name}% %{_form}%" parsed as itemtype)
+        if {_x} is set:
+            return {_x}
+
+function shopMakePotion(form: text, names: text, variant: text) :: itemtype:
+    set {_nm::*} to split {_names} at "/"
+    set {_pre::*} to ""
+    if {_variant} is "long":
+        set {_pre::*} to "long " and "extended "
+    else if {_variant} is "strong":
+        set {_pre::*} to "strong " and "upgraded "
+    loop {_nm::*}:
+        set {_x} to shopTryParse({_form}, loop-value, {_pre::*})
+        if {_x} is set:
+            return {_x}
+
+function shopRegPotion(it: itemtype, rk: number):
+    if {_it} is set:
+        set {_n} to "%{_it}%"
+        set {-shop::price::%{_n}%} to shopPricePotion({_n})
+        shopAdd("potions", {_rk}, {_it})
+
+function shopAddPotions():
+    set {_ef::*} to "water;-", "mundane;-", "thick;-", "awkward;-", "night vision;L", "invisibility;L", "leaping/jump boost;LS", "fire resistance;L", "swiftness/speed;LS", "slowness;LS", "water breathing;L", "healing/instant health;S", "harming/instant damage;S", "poison;LS", "regeneration;LS", "strength;LS", "weakness;L", "luck;-", "slow falling;L", "turtle master;LS", "wind charging;-", "weaving;-", "oozing;-" and "infestation;-"
+    set {_fi} to 0
+    loop "potion", "splash potion", "lingering potion" and "tipped arrow":
+        add 1 to {_fi}
+        set {_form} to loop-value-1
+        set {_ei} to 0
+        loop {_ef::*}:
+            add 1 to {_ei}
+            set {_e::*} to split loop-value-2 at ";"
+            set {_rk} to ({_fi} * 1000) + ({_ei} * 10)
+            shopRegPotion(shopMakePotion({_form}, {_e::1}, ""), {_rk})
+            if {_e::2} contains "L":
+                shopRegPotion(shopMakePotion({_form}, {_e::1}, "long"), {_rk} + 1)
+            if {_e::2} contains "S":
+                shopRegPotion(shopMakePotion({_form}, {_e::1}, "strong"), {_rk} + 2)
+
+# ============================================================
+#  LIBROS DE ENCANTAMIENTOS VANILLA
+# ============================================================
+function shopEnchKey(i: itemtype) :: text:
+    if enchantments of {_i} is not set:
+        return ""
+    set {_t} to lowercase "%enchantments of {_i}%"
+    set {_p::*} to {_t} split at " "
+    set {_lvl} to {_p::%size of {_p::*}%} parsed as integer
+    if {_lvl} is set:
+        delete {_p::%size of {_p::*}%}
+    else:
+        set {_lvl} to 1
+    set {_id} to join {_p::*} with "_"
+    replace all " " with "_" in {_id}
+    if {_id} is "sweeping":
+        set {_id} to "sweeping_edge"
+    return "%{_id}%_%{_lvl}%"
+
+function shopPriceEnchantBook(i: itemtype) :: number:
+    set {_k} to shopEnchKey({_i})
+    if {_k} is not "":
+        if {-shop::ench::pricekey::%{_k}%} is set:
+            return {-shop::ench::pricekey::%{_k}%}
+    return 3000
+
+function shopAddOneEnchant(name: text, alt: text, id: text, lvl: integer, price: number):
+    set {_et} to ("%{_name}% %{_lvl}%" parsed as enchantment type)
+    if {_et} is not set:
+        if {_alt} is not "":
+            set {_et} to ("%{_alt}% %{_lvl}%" parsed as enchantment type)
+    if {_et} is not set:
+        stop
+    set {_eb} to enchanted book
+    enchant {_eb} with {_et}
+    add 1 to {-shop::enchseq}
+    set {_idx} to {-shop::enchseq}
+    set {-shop::items::enchants::%{_idx}%} to {_eb}
+    set {-shop::ench::id::%{_idx}%} to {_id}
+    set {-shop::ench::lvl::%{_idx}%} to {_lvl}
+    set {-shop::ench::price::%{_idx}%} to {_price}
+    set {-shop::ench::pricekey::%{_id}%_%{_lvl}%} to {_price}
+
+function shopAddEnchants():
+    set {-shop::enchseq} to 0
+    shopAddOneEnchant("protection", "", "protection", 4, 25000)
+    shopAddOneEnchant("fire protection", "", "fire_protection", 4, 12000)
+    shopAddOneEnchant("feather falling", "", "feather_falling", 4, 18000)
+    shopAddOneEnchant("blast protection", "", "blast_protection", 4, 12000)
+    shopAddOneEnchant("projectile protection", "", "projectile_protection", 4, 12000)
+    shopAddOneEnchant("respiration", "", "respiration", 3, 14000)
+    shopAddOneEnchant("aqua affinity", "", "aqua_affinity", 1, 10000)
+    shopAddOneEnchant("thorns", "", "thorns", 3, 16000)
+    shopAddOneEnchant("depth strider", "", "depth_strider", 3, 18000)
+    shopAddOneEnchant("frost walker", "", "frost_walker", 2, 15000)
+    shopAddOneEnchant("soul speed", "", "soul_speed", 3, 22000)
+    shopAddOneEnchant("swift sneak", "", "swift_sneak", 3, 28000)
+    shopAddOneEnchant("sharpness", "", "sharpness", 5, 30000)
+    shopAddOneEnchant("smite", "", "smite", 5, 15000)
+    shopAddOneEnchant("bane of arthropods", "", "bane_of_arthropods", 5, 10000)
+    shopAddOneEnchant("knockback", "", "knockback", 2, 12000)
+    shopAddOneEnchant("fire aspect", "", "fire_aspect", 2, 18000)
+    shopAddOneEnchant("looting", "", "looting", 3, 28000)
+    shopAddOneEnchant("sweeping edge", "sweeping", "sweeping_edge", 3, 18000)
+    shopAddOneEnchant("efficiency", "", "efficiency", 5, 28000)
+    shopAddOneEnchant("silk touch", "", "silk_touch", 1, 25000)
+    shopAddOneEnchant("unbreaking", "", "unbreaking", 3, 32000)
+    shopAddOneEnchant("fortune", "", "fortune", 3, 30000)
+    shopAddOneEnchant("power", "", "power", 5, 25000)
+    shopAddOneEnchant("punch", "", "punch", 2, 14000)
+    shopAddOneEnchant("flame", "", "flame", 1, 18000)
+    shopAddOneEnchant("infinity", "", "infinity", 1, 30000)
+    shopAddOneEnchant("luck of the sea", "", "luck_of_the_sea", 3, 15000)
+    shopAddOneEnchant("lure", "", "lure", 3, 15000)
+    shopAddOneEnchant("loyalty", "", "loyalty", 3, 18000)
+    shopAddOneEnchant("impaling", "", "impaling", 5, 16000)
+    shopAddOneEnchant("riptide", "", "riptide", 3, 20000)
+    shopAddOneEnchant("channeling", "", "channeling", 1, 18000)
+    shopAddOneEnchant("multishot", "", "multishot", 1, 16000)
+    shopAddOneEnchant("quick charge", "", "quick_charge", 3, 16000)
+    shopAddOneEnchant("piercing", "", "piercing", 4, 14000)
+    shopAddOneEnchant("density", "", "density", 5, 35000)
+    shopAddOneEnchant("breach", "", "breach", 4, 35000)
+    shopAddOneEnchant("wind burst", "", "wind_burst", 3, 45000)
+    shopAddOneEnchant("mending", "", "mending", 1, 60000)
+    send "&a[Tienda] enchants: %size of {-shop::items::enchants::*}% objetos" to console
+
+# ============================================================
+#  SPAWNERS (SmartSpawner - Pagina 1 TOP + Resto + Mano)
+# ============================================================
+function shopRegSpawner(isTop: boolean, mob: text, name: text, price: number):
+    add 1 to {-shop::spawnerseq}
+    set {_idx} to {-shop::spawnerseq}
+    set {-shop::items::spawners::%{_idx}%} to {-shop::spicon}
+    set {-shop::spawner::mode::%{_idx}%} to "ss"
+    set {-shop::spawner::mob::%{_idx}%} to {_mob}
+    set {-shop::spawner::name::%{_idx}%} to colored {_name}
+    set {-shop::spawner::price::%{_idx}%} to {_price}
+    if {_isTop} is true:
+        add {_idx} to {-shop::spawnerstop::*}
+    else:
+        add {_idx} to {-shop::spawnersrest::*}
+
+function shopAddSpawners():
+    delete {-shop::items::spawners::*}
+    delete {-shop::spawner::*}
+    delete {-shop::spawnerstop::*}
+    delete {-shop::spawnersrest::*}
+    set {-shop::spawnerseq} to 0
+
+    # Pag 1: SPAWNERS TOP (21)
+    shopRegSpawner(true, "skeleton", "&e&lSpawner de Esqueleto", 350000)
+    shopRegSpawner(true, "cave_spider", "&e&lSpawner de Arana de Cueva", 280000)
+    shopRegSpawner(true, "spider", "&e&lSpawner de Arana", 240000)
+    shopRegSpawner(true, "zombie", "&e&lSpawner de Zombie", 220000)
+    shopRegSpawner(true, "creeper", "&e&lSpawner de Creeper", 260000)
+    shopRegSpawner(true, "blaze", "&e&lSpawner de Blaze", 400000)
+    shopRegSpawner(true, "enderman", "&e&lSpawner de Enderman", 450000)
+    shopRegSpawner(true, "iron_golem", "&e&lSpawner de Golem de Hierro", 500000)
+    shopRegSpawner(true, "wither_skeleton", "&e&lSpawner de Esqueleto Wither", 550000)
+    shopRegSpawner(true, "witch", "&e&lSpawner de Bruja", 320000)
+    shopRegSpawner(true, "slime", "&e&lSpawner de Slime", 250000)
+    shopRegSpawner(true, "magma_cube", "&e&lSpawner de Cubo de Magma", 280000)
+    shopRegSpawner(true, "zombified_piglin", "&e&lSpawner de Piglin Zombificado", 380000)
+    shopRegSpawner(true, "guardian", "&e&lSpawner de Guardian", 300000)
+    shopRegSpawner(true, "drowned", "&e&lSpawner de Ahogado", 230000)
+    shopRegSpawner(true, "ghast", "&e&lSpawner de Ghast", 420000)
+    shopRegSpawner(true, "phantom", "&e&lSpawner de Phantom", 260000)
+    shopRegSpawner(true, "shulker", "&e&lSpawner de Shulker", 600000)
+    shopRegSpawner(true, "breeze", "&e&lSpawner de Breeze", 500000)
+    shopRegSpawner(true, "vindicator", "&e&lSpawner de Vindicador", 450000)
+    shopRegSpawner(true, "evoker", "&e&lSpawner de Evocador", 650000)
+
+    # Pag 2 y 3: Animales, acuaticos y resto de monstruos
+    shopRegSpawner(false, "chicken", "&aSpawner de Pollo", 25000)
+    shopRegSpawner(false, "pig", "&dSpawner de Cerdo", 35000)
+    shopRegSpawner(false, "sheep", "&fSpawner de Oveja", 45000)
+    shopRegSpawner(false, "cow", "&6Spawner de Vaca", 65000)
+    shopRegSpawner(false, "rabbit", "&eSpawner de Conejo", 40000)
+    shopRegSpawner(false, "mooshroom", "&cSpawner de Vaca Seta", 85000)
+    shopRegSpawner(false, "horse", "&6Spawner de Caballo", 60000)
+    shopRegSpawner(false, "donkey", "&7Spawner de Burro", 55000)
+    shopRegSpawner(false, "mule", "&7Spawner de Mula", 55000)
+    shopRegSpawner(false, "skeleton_horse", "&fSpawner de Caballo Esqueleto", 120000)
+    shopRegSpawner(false, "zombie_horse", "&2Spawner de Caballo Zombie", 120000)
+    shopRegSpawner(false, "llama", "&eSpawner de Llama", 50000)
+    shopRegSpawner(false, "trader_llama", "&eSpawner de Llama Comerciante", 55000)
+    shopRegSpawner(false, "goat", "&fSpawner de Cabra", 50000)
+    shopRegSpawner(false, "camel", "&6Spawner de Camello", 65000)
+    shopRegSpawner(false, "sniffer", "&cSpawner de Sniffer", 140000)
+    shopRegSpawner(false, "armadillo", "&6Spawner de Armadillo", 75000)
+    shopRegSpawner(false, "wolf", "&fSpawner de Lobo", 55000)
+    shopRegSpawner(false, "cat", "&eSpawner de Gato", 45000)
+    shopRegSpawner(false, "ocelot", "&eSpawner de Ocelote", 45000)
+    shopRegSpawner(false, "fox", "&6Spawner de Zorro", 60000)
+    shopRegSpawner(false, "panda", "&fSpawner de Panda", 70000)
+    shopRegSpawner(false, "polar_bear", "&fSpawner de Oso Polar", 75000)
+    shopRegSpawner(false, "bee", "&eSpawner de Abeja", 55000)
+    shopRegSpawner(false, "parrot", "&aSpawner de Loro", 50000)
+    shopRegSpawner(false, "bat", "&8Spawner de Murcielago", 20000)
+    shopRegSpawner(false, "turtle", "&aSpawner de Tortuga", 95000)
+    shopRegSpawner(false, "frog", "&2Spawner de Rana", 80000)
+    shopRegSpawner(false, "tadpole", "&7Spawner de Renacuajo", 30000)
+    shopRegSpawner(false, "axolotl", "&dSpawner de Ajolote", 90000)
+    shopRegSpawner(false, "allay", "&bSpawner de Allay", 110000)
+    shopRegSpawner(false, "strider", "&cSpawner de Lavagante", 85000)
+    shopRegSpawner(false, "snow_golem", "&fSpawner de Golem de Nieve", 45000)
+    shopRegSpawner(false, "villager", "&aSpawner de Aldeano", 200000)
+    shopRegSpawner(false, "wandering_trader", "&9Spawner de Vendedor Ambulante", 150000)
+    shopRegSpawner(false, "cod", "&7Spawner de Bacalao", 30000)
+    shopRegSpawner(false, "salmon", "&cSpawner de Salmon", 35000)
+    shopRegSpawner(false, "tropical_fish", "&6Spawner de Pez Tropical", 45000)
+    shopRegSpawner(false, "pufferfish", "&eSpawner de Pez Globo", 75000)
+    shopRegSpawner(false, "squid", "&9Spawner de Calamar", 45000)
+    shopRegSpawner(false, "glow_squid", "&bSpawner de Calamar Brillante", 85000)
+    shopRegSpawner(false, "dolphin", "&bSpawner de Delfin", 70000)
+    shopRegSpawner(false, "husk", "&eSpawner de Husk (Momia)", 200000)
+    shopRegSpawner(false, "stray", "&bSpawner de Stray (Glacial)", 240000)
+    shopRegSpawner(false, "bogged", "&2Spawner de Bogged (Pantanoso)", 260000)
+    shopRegSpawner(false, "zombie_villager", "&2Spawner de Aldeano Zombi", 210000)
+    shopRegSpawner(false, "pillager", "&7Spawner de Saqueador", 240000)
+    shopRegSpawner(false, "ravager", "&4Spawner de Devastador", 400000)
+    shopRegSpawner(false, "vex", "&bSpawner de Vex", 220000)
+    shopRegSpawner(false, "endermite", "&5Spawner de Endermite", 140000)
+    shopRegSpawner(false, "silverfish", "&7Spawner de Lepisma", 130000)
+    shopRegSpawner(false, "hoglin", "&cSpawner de Hoglin", 260000)
+    shopRegSpawner(false, "zoglin", "&dSpawner de Zoglin", 260000)
+    shopRegSpawner(false, "piglin", "&6Spawner de Piglin", 300000)
+    shopRegSpawner(false, "piglin_brute", "&4Spawner de Piglin Bruto", 420000)
+    shopRegSpawner(false, "elder_guardian", "&3Spawner de Guardian Anciano", 550000)
+    shopRegSpawner(false, "creaking", "&6Spawner de Creaking", 380000)
+    shopRegSpawner(false, "warden", "&3Spawner de Warden", 1500000)
+
+    loop {shop::handspawners::price::*}:
+        set {_cid} to loop-index
+        set {_cmode} to {shop::handspawners::mode::%{_cid}%}
+        if {_cmode} is "hand":
+            set {_cit} to {shop::handspawners::item::%{_cid}%}
+            if {_cit} is set:
+                add 1 to {-shop::spawnerseq}
+                set {_idx} to {-shop::spawnerseq}
+                set {-shop::items::spawners::%{_idx}%} to {_cit}
+                set {-shop::spawner::mode::%{_idx}%} to "hand"
+                set {-shop::spawner::price::%{_idx}%} to loop-value
+                add {_idx} to {-shop::spawnersrest::*}
+        else if {_cmode} is "ss":
+            set {_cmob} to {shop::handspawners::mob::%{_cid}%}
+            if {_cmob} is set:
+                shopRegSpawner(false, {_cmob}, {shop::handspawners::name::%{_cid}%}, loop-value)
+    shopBuildSpawnerGui()
+    send "&a[Tienda] spawners: %size of {-shop::items::spawners::*}% objetos (TOP: %size of {-shop::spawnerstop::*}%)" to console
+
+# ============================================================
+#  MENUS
+# ============================================================
+function shopOpenMain(p: player):
+    set {_u} to uuid of {_p}
+    set {_l} to shopLang({_p})
+    if {-shop::state::%{_u}%} is "sell":
+        shopReturnSell({_p}, {_p}'s current inventory)
+    set {-shop::switching::%{_u}%} to true
+    open chest inventory with 5 rows named {-tr::%{_l}%::title} to {_p}
+    set {_inv} to {_p}'s current inventory
+    set {-shop::state::%{_u}%} to "main"
+    set {-shop::inv::%{_u}%} to {_inv}
+    delete {-shop::switching::%{_u}%}
+    delete {-shop::cat::%{_u}%}
+    delete {-shop::page::%{_u}%}
+    delete {-shop::maxpage::%{_u}%}
+    delete {-shop::viewspawner::%{_u}%::*}
+    loop 45 times:
+        set slot (loop-number - 1) of {_inv} to {-shop::pane}
+    loop {-shop::cats::*}:
+        set slot {-shop::slot::%loop-value%} of {_inv} to {-shop::caticon::%{_l}%::%loop-value%}
+    set slot 39 of {_inv} to {-shop::btn::%{_l}%::sell}
+    set slot 40 of {_inv} to gold ingot named "%{-tr::%{_l}%::balance}%&a%balance of {_p}%"
+    set slot 41 of {_inv} to {-shop::btn::%{_l}%::ah}
+
+function shopFooter(p: player, inv: inventory, l: text, pg: number, max: number):
+    loop 9 times:
+        set slot (44 + loop-number) of {_inv} to {-shop::pane}
+    if {_pg} > 1:
+        set slot 45 of {_inv} to {-shop::btn::%{_l}%::prev}
+    set slot 49 of {_inv} to barrier named {-tr::%{_l}%::back} with lore "%{-tr::%{_l}%::balance}%&a%balance of {_p}%"
+    if {_pg} < {_max}:
+        set slot 53 of {_inv} to {-shop::btn::%{_l}%::next}
+
+function shopOpenCat(p: player, c: text, pg: number):
+    set {_u} to uuid of {_p}
+    set {_l} to shopLang({_p})
+    if {-shop::state::%{_u}%} is "sell":
+        shopReturnSell({_p}, {_p}'s current inventory)
+    delete {-shop::viewspawner::%{_u}%::*}
+
+    if {_c} is "spawners":
+        set {_max} to 1 + max(1, ceil(size of {-shop::spawnersrest::*} / 45))
+        set {_pg} to max(1, min({_pg}, {_max}))
+        set {-shop::switching::%{_u}%} to true
+        if {_pg} is 1:
+            open chest inventory with 6 rows named "&e&lSPAWNERS TOP &7(%{_pg}%/%{_max}%)" to {_p}
+        else:
+            open chest inventory with 6 rows named "%{-tr::%{_l}%::cat.spawners}% %{-tr::%{_l}%::page}% %{_pg}%/%{_max}%" to {_p}
+        set {_inv} to {_p}'s current inventory
+        set {-shop::state::%{_u}%} to "cat"
+        set {-shop::inv::%{_u}%} to {_inv}
+        set {-shop::cat::%{_u}%} to {_c}
+        set {-shop::page::%{_u}%} to {_pg}
+        set {-shop::maxpage::%{_u}%} to {_max}
+        delete {-shop::switching::%{_u}%}
+        if {_pg} is 1:
+            loop 45 times:
+                set slot (loop-number - 1) of {_inv} to {-shop::ypane}
+            set {_topSlots::*} to 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33 and 34
+            set {_ti} to 0
+            loop {-shop::spawnerstop::*}:
+                add 1 to {_ti}
+                set {_gslot} to {_topSlots::%{_ti}%}
+                if {_gslot} is not set:
+                    exit loop
+                set slot {_gslot} of {_inv} to {-shop::gui::%{_l}%::spawners::%loop-value%}
+                set {-shop::viewspawner::%{_u}%::%{_gslot}%} to loop-value
+        else:
+            set {_start} to ({_pg} - 2) * 45
+            loop 45 times:
+                set {_spIdx} to {-shop::spawnersrest::%{_start} + loop-number%}
+                if {_spIdx} is not set:
+                    exit loop
+                set {_gslot} to loop-number - 1
+                set slot {_gslot} of {_inv} to {-shop::gui::%{_l}%::spawners::%{_spIdx}%}
+                set {-shop::viewspawner::%{_u}%::%{_gslot}%} to {_spIdx}
+        shopFooter({_p}, {_inv}, {_l}, {_pg}, {_max})
+        stop
+
+    set {_max} to max(1, ceil(size of {-shop::items::%{_c}%::*} / 45))
+    set {_pg} to max(1, min({_pg}, {_max}))
+    set {-shop::switching::%{_u}%} to true
+    open chest inventory with 6 rows named "%{-tr::%{_l}%::cat.%{_c}%}% %{-tr::%{_l}%::page}% %{_pg}%/%{_max}%" to {_p}
+    set {_inv} to {_p}'s current inventory
+    set {-shop::state::%{_u}%} to "cat"
+    set {-shop::inv::%{_u}%} to {_inv}
+    set {-shop::cat::%{_u}%} to {_c}
+    set {-shop::page::%{_u}%} to {_pg}
+    set {-shop::maxpage::%{_u}%} to {_max}
+    delete {-shop::switching::%{_u}%}
+    set {_start} to ({_pg} - 1) * 45
+    loop 45 times:
+        set {_it} to {-shop::gui::%{_l}%::%{_c}%::%{_start} + loop-number%}
+        if {_it} is not set:
+            exit loop
+        set slot (loop-number - 1) of {_inv} to {_it}
+    shopFooter({_p}, {_inv}, {_l}, {_pg}, {_max})
+
+# ============================================================
+#  COMPRAR / VENDER
+# ============================================================
+function shopBuy(p: player, i: itemtype, amt: integer):
+    set {_total} to shopPrice({_i}) * {_amt}
+    if balance of {_p} < {_total}:
+        send shopTr({_p}, "nomoney") to {_p}
+        stop
+    if {_p} cannot hold ({_amt} of {_i}):
+        send shopTr({_p}, "nospace") to {_p}
+        stop
+    remove {_total} from {_p}'s balance
+    give {_amt} of {_i} to {_p}
+    set {_a} to shopTr({_p}, "bought")
+    set {_b} to shopTr({_p}, "for")
+    send "%{_a}%&f%{_amt}%x %{_i}%&r%{_b}%&f%{_total}%" to {_p}
+
+function shopBuySpawner(p: player, idx: number):
+    set {_mode} to {-shop::spawner::mode::%{_idx}%}
+    set {_total} to {-shop::spawner::price::%{_idx}%}
+    if {_mode} is not set:
+        stop
+    if balance of {_p} < {_total}:
+        send shopTr({_p}, "nomoney") to {_p}
+        stop
+    if shopHasSpace({_p}) is false:
+        send shopTr({_p}, "nospace") to {_p}
+        stop
+    remove {_total} from {_p}'s balance
+    if {_mode} is "ss":
+        execute console command "ss give %name of {_p}% %{-shop::spawner::mob::%{_idx}%}% 1"
+        set {_disp} to {-shop::spawner::name::%{_idx}%}
+    else:
+        set {_giveItem} to {-shop::items::spawners::%{_idx}%}
+        give {_giveItem} to {_p}
+        set {_disp} to name of {_giveItem}
+        if {_disp} is not set:
+            set {_disp} to "%{_giveItem}%"
+    set {_a} to shopTr({_p}, "bought")
+    set {_b} to shopTr({_p}, "for")
+    send "%{_a}%&f1x %{_disp}%&r%{_b}%&f%{_total}%" to {_p}
+
+function shopBuyEnchant(p: player, idx: number):
+    set {_id} to {-shop::ench::id::%{_idx}%}
+    set {_lvl} to {-shop::ench::lvl::%{_idx}%}
+    set {_total} to {-shop::ench::price::%{_idx}%}
+    if {_id} is not set:
+        stop
+    if balance of {_p} < {_total}:
+        send shopTr({_p}, "nomoney") to {_p}
+        stop
+    if shopHasSpace({_p}) is false:
+        send shopTr({_p}, "nospace") to {_p}
+        stop
+    remove {_total} from {_p}'s balance
+    if {-shop::mcver} is "modern":
+        execute console command "minecraft:give %name of {_p}% minecraft:enchanted_book[minecraft:stored_enchantments={""minecraft:%{_id}%"":%{_lvl}%}] 1"
+    else if {-shop::mcver} is "comp":
+        execute console command "minecraft:give %name of {_p}% minecraft:enchanted_book[minecraft:stored_enchantments={levels:{""minecraft:%{_id}%"":%{_lvl}%}}] 1"
+    else:
+        execute console command "minecraft:give %name of {_p}% minecraft:enchanted_book{StoredEnchantments:[{id:""minecraft:%{_id}%"",lvl:%{_lvl}%s}]} 1"
+    set {_a} to shopTr({_p}, "bought")
+    set {_b} to shopTr({_p}, "for")
+    send "%{_a}%&f1x %{-shop::items::enchants::%{_idx}%}%&r%{_b}%&f%{_total}%" to {_p}
+
+function shopSellEnchant(p: player, idx: number, all: boolean):
+    set {_targetKey} to "%{-shop::ench::id::%{_idx}%}%_%{-shop::ench::lvl::%{_idx}%}%"
+    set {_soldCount} to 0
+    loop 36 times:
+        set {_sIdx} to loop-number - 1
+        set {_sl} to slot {_sIdx} of {_p}'s inventory
+        if {_sl} is set:
+            if "%type of {_sl}%" is "enchanted book":
+                if shopEnchKey({_sl}) is {_targetKey}:
+                    add amount of {_sl} to {_soldCount}
+                    set slot {_sIdx} of {_p}'s inventory to air
+                    if {_all} is false:
+                        exit loop
+    if {_soldCount} < 1:
+        send shopTr({_p}, "noitems") to {_p}
+        stop
+    set {_total} to round({-shop::ench::price::%{_idx}%} * 25 * {_soldCount}) / 100
+    add {_total} to {_p}'s balance
+    set {_a} to shopTr({_p}, "sold")
+    set {_b} to shopTr({_p}, "for")
+    send "%{_a}%&f%{_soldCount}%x %{-shop::items::enchants::%{_idx}%}%&r%{_b}%&f%{_total}%" to {_p}
+
+function shopSell(p: player, i: itemtype, all: boolean):
+    set {_have} to amount of {_i} in {_p}'s inventory
+    if {_have} < 1:
+        send shopTr({_p}, "noitems") to {_p}
+        stop
+    set {_amt} to 1
+    if {_all} is true:
+        set {_amt} to {_have}
+    set {_total} to round(shopPrice({_i}) * 25 * {_amt}) / 100
+    remove {_amt} of {_i} from {_p}'s inventory
+    add {_total} to {_p}'s balance
+    set {_a} to shopTr({_p}, "sold")
+    set {_b} to shopTr({_p}, "for")
+    send "%{_a}%&f%{_amt}%x %{_i}%&r%{_b}%&f%{_total}%" to {_p}
+
+# ============================================================
+#  MENU: VENDER CUALQUIER OBJETO
+# ============================================================
+function shopOpenSell(p: player):
+    set {_u} to uuid of {_p}
+    set {_l} to shopLang({_p})
+    if {-shop::state::%{_u}%} is "sell":
+        shopReturnSell({_p}, {_p}'s current inventory)
+    set {-shop::switching::%{_u}%} to true
+    open chest inventory with 6 rows named {-tr::%{_l}%::sellmenu} to {_p}
+    set {_inv} to {_p}'s current inventory
+    set {-shop::state::%{_u}%} to "sell"
+    set {-shop::inv::%{_u}%} to {_inv}
+    delete {-shop::switching::%{_u}%}
+    delete {-shop::cat::%{_u}%}
+    delete {-shop::page::%{_u}%}
+    delete {-shop::maxpage::%{_u}%}
+    delete {-shop::viewspawner::%{_u}%::*}
+    loop 9 times:
+        set slot (44 + loop-number) of {_inv} to {-shop::pane}
+    set slot 45 of {_inv} to {-shop::btn::%{_l}%::backplain}
+    set slot 47 of {_inv} to {-shop::btn::%{_l}%::ah}
+    set slot 49 of {_inv} to {-shop::btn::%{_l}%::confirm}
+    set slot 53 of {_inv} to paper named "%{-tr::%{_l}%::total}%&a$0"
+
+function shopSellProcess(inv: inventory, clear: boolean) :: number:
+    set {_sum} to 0
+    loop 45 times:
+        set {_n} to loop-number - 1
+        set {_it} to slot {_n} of {_inv}
+        if {_it} is not air:
+            set {_one} to 1 of {_it}
+            if shopBlocked({_one}) is false:
+                add shopPrice({_one}) * 0.25 * amount of {_it} to {_sum}
+                if {_clear} is true:
+                    set slot {_n} of {_inv} to air
+    return round({_sum} * 100) / 100
+
+# ============================================================
+#  COMANDOS Y EVENTOS
+# ============================================================
+command /shop:
+    aliases: tienda
+    trigger:
+        shopOpenMain(player)
+
+command /addspawner [<number>]:
+    aliases: tiendaaddspawner, shopaddspawner, tiendaadd
+    permission: op
+    trigger:
+        if arg-1 is not set:
+            send "&c[Tienda] Uso: /addspawner <precio> (con el spawner o objeto en la mano)" to player
+            stop
+        if arg-1 <= 0:
+            send "&c[Tienda] El precio debe ser mayor que 0." to player
+            stop
+        if player's tool is not set:
+            send "&c[Tienda] Ponte en la mano el spawner o el objeto que quieras meter." to player
+            stop
+        if player's tool is air:
+            send "&c[Tienda] Ponte en la mano el spawner o el objeto que quieras meter." to player
+            stop
+        add 1 to {shop::handspawners::seq}
+        set {_id} to {shop::handspawners::seq}
+        set {_item} to 1 of player's tool
+        set {shop::handspawners::mode::%{_id}%} to "hand"
+        set {shop::handspawners::item::%{_id}%} to {_item}
+        set {shop::handspawners::price::%{_id}%} to arg-1
+        shopAddSpawners()
+        send "&a[Tienda] Anadido a Spawners (ID #%{_id}%): &f%{_item}% &apor &f$%arg-1%" to player
+
+command /addsmartspawner [<text>] [<number>] [<text>]:
+    permission: op
+    trigger:
+        if arg-1 is not set:
+            send "&c[Tienda] Uso: /addsmartspawner <mob> <precio> [nombre]" to player
+            stop
+        if arg-2 is not set:
+            send "&c[Tienda] Uso: /addsmartspawner %arg-1% <precio> [nombre]" to player
+            stop
+        if arg-2 <= 0:
+            send "&c[Tienda] El precio debe ser mayor que 0." to player
+            stop
+        add 1 to {shop::handspawners::seq}
+        set {_id} to {shop::handspawners::seq}
+        set {_mob} to lowercase arg-1
+        if arg-3 is set:
+            set {_nombre} to colored arg-3
+        else:
+            set {_nombre} to colored "&6Spawner de %{_mob}%"
+        set {shop::handspawners::mode::%{_id}%} to "ss"
+        set {shop::handspawners::mob::%{_id}%} to {_mob}
+        set {shop::handspawners::name::%{_id}%} to {_nombre}
+        set {shop::handspawners::price::%{_id}%} to arg-2
+        shopAddSpawners()
+        send "&a[Tienda] Anadido SmartSpawner (ID #%{_id}%): &f%{_mob}% &apor &f$%arg-2%" to player
+
+command /listspawners:
+    permission: op
+    trigger:
+        if size of {shop::handspawners::price::*} < 1:
+            send "&e[Tienda] No hay spawners extra anadidos con /addspawner (solo los 79 de serie)." to player
+            stop
+        send "&6[Tienda] Spawners extra anadidos por ti:" to player
+        loop {shop::handspawners::price::*}:
+            set {_id} to loop-index
+            if {shop::handspawners::mode::%{_id}%} is "hand":
+                send "&7- ID &e#%{_id}% &f(mano) &7| %{shop::handspawners::item::%{_id}%}% &a$%loop-value%" to player
+            else:
+                send "&7- ID &e#%{_id}% &f(ss: %{shop::handspawners::mob::%{_id}%}%) &7| %{shop::handspawners::name::%{_id}%}% &a$%loop-value%" to player
+
+command /delspawner [<integer>]:
+    permission: op
+    trigger:
+        if arg-1 is not set:
+            send "&c[Tienda] Uso: /delspawner <id> (usa /listspawners para ver los IDs)" to player
+            stop
+        if {shop::handspawners::price::%arg-1%} is not set:
+            send "&c[Tienda] No existe el ID #%arg-1%." to player
+            stop
+        delete {shop::handspawners::mode::%arg-1%}
+        delete {shop::handspawners::item::%arg-1%}
+        delete {shop::handspawners::mob::%arg-1%}
+        delete {shop::handspawners::name::%arg-1%}
+        delete {shop::handspawners::price::%arg-1%}
+        shopAddSpawners()
+        send "&a[Tienda] Spawner #%arg-1% eliminado de la tienda." to player
+
+on inventory drag:
+    if {-shop::state::%uuid of player%} is set:
+        cancel event
+
+on inventory click:
+    set {_u} to uuid of player
+    set {_st} to {-shop::state::%{_u}%}
+    if {_st} is not set:
+        stop
+
+    if event-inventory is not {-shop::inv::%{_u}%}:
+        cancel event
+        close player's inventory
+        stop
+
+    if {_st} is "sell":
+        set {_ct} to "%click type%"
+        if {_ct} contains "double":
+            cancel event
+            stop
+        if clicked inventory is player's current inventory:
+            set {_slot} to index of event-slot
+            if {_slot} >= 45:
+                cancel event
+                if {_slot} is 49:
+                    set {_sum} to shopSellProcess(player's current inventory, true)
+                    if {_sum} <= 0:
+                        send shopTr(player, "nothing") to player
+                        stop
+                    add {_sum} to player's balance
+                    set {_a} to shopTr(player, "soldall")
+                    send "%{_a}%&f%{_sum}%" to player
+                    close player's inventory
+                else if {_slot} is 45:
+                    shopOpenMain(player)
+                else if {_slot} is 47:
+                    close player's inventory
+                    wait 1 tick
+                    make player execute command "ah"
+                stop
+        else if {_ct} contains "shift":
+            set {_hasAir} to false
+            loop 45 times:
+                if slot (loop-number - 1) of player's current inventory is air:
+                    set {_hasAir} to true
+                    exit loop
+            if {_hasAir} is false:
+                cancel event
+                stop
+        wait 1 tick
+        if {-shop::state::%{_u}%} is "sell":
+            if player's current inventory is {-shop::inv::%{_u}%}:
+                set {_t} to shopSellProcess(player's current inventory, false)
+                set slot 53 of player's current inventory to paper named "%shopTr(player, "total")%&a$%{_t}%"
+        stop
+
+    cancel event
+    if clicked inventory is not player's current inventory:
+        stop
+    set {_slot} to index of event-slot
+
+    if {_st} is "main":
+        if {_slot} is 39:
+            shopOpenSell(player)
+        else if {_slot} is 41:
+            close player's inventory
+            wait 1 tick
+            make player execute command "ah"
+        else if {-shop::slotcat::%{_slot}%} is set:
+            shopOpenCat(player, {-shop::slotcat::%{_slot}%}, 1)
+        stop
+
+    set {_c} to {-shop::cat::%{_u}%}
+    set {_pg} to {-shop::page::%{_u}%}
+    if {_slot} is 45:
+        if {_pg} > 1:
+            shopOpenCat(player, {_c}, {_pg} - 1)
+        stop
+    if {_slot} is 49:
+        shopOpenMain(player)
+        stop
+    if {_slot} is 53:
+        if {_pg} < {-shop::maxpage::%{_u}%}:
+            shopOpenCat(player, {_c}, {_pg} + 1)
+        stop
+    if {_slot} >= 45:
+        stop
+
+    set {_ct} to "%click type%"
+    if {_c} is "spawners":
+        set {_spNum} to "%{-shop::viewspawner::%{_u}%::%{_slot}%}%" parsed as integer
+        if {_spNum} is set:
+            if {_ct} contains "left":
+                shopBuySpawner(player, {_spNum})
+        stop
+
+    set {_idx} to ({_pg} - 1) * 45 + {_slot} + 1
+    set {_i} to {-shop::items::%{_c}%::%{_idx}%}
+    if {_i} is not set:
+        stop
+    set {_shift} to false
+    if {_ct} contains "shift":
+        set {_shift} to true
+
+    if {_c} is "enchants":
+        if {_ct} contains "left":
+            shopBuyEnchant(player, {_idx})
+        else if {_ct} contains "right":
+            shopSellEnchant(player, {_idx}, {_shift})
+        stop
+
+    if {_ct} contains "left":
+        if {_shift} is true:
+            shopBuy(player, {_i}, 64)
+        else:
+            shopBuy(player, {_i}, 1)
+    else if {_ct} contains "right":
+        shopSell(player, {_i}, {_shift})
+
+on inventory close:
+    set {_u} to uuid of player
+    if {-shop::state::%{_u}%} is "sell":
+        shopReturnSell(player, event-inventory)
+    if {-shop::switching::%{_u}%} is set:
+        stop
+    delete {-shop::state::%{_u}%}
+    delete {-shop::inv::%{_u}%}
+    delete {-shop::cat::%{_u}%}
+    delete {-shop::page::%{_u}%}
+    delete {-shop::maxpage::%{_u}%}
+    delete {-shop::viewspawner::%{_u}%::*}
+
+on quit:
+    set {_u} to uuid of player
+    if {-shop::state::%{_u}%} is "sell":
+        shopReturnSell(player, player's current inventory)
+    delete {-shop::switching::%{_u}%}
+    delete {-shop::state::%{_u}%}
+    delete {-shop::inv::%{_u}%}
+    delete {-shop::cat::%{_u}%}
+    delete {-shop::page::%{_u}%}
+    delete {-shop::maxpage::%{_u}%}
+    delete {-shop::viewspawner::%{_u}%::*}

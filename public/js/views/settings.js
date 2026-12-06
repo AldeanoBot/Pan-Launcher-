@@ -69,9 +69,10 @@
       </section>`;
   }
 
-  function installerDownloadPanel() {
+  function installerDownloadPanel(state) {
     const isStandalone = Boolean(Nexus.pwa && typeof Nexus.pwa.isStandalone === 'function' && Nexus.pwa.isStandalone());
     const lang = (Nexus.i18n && Nexus.i18n.getLang && Nexus.i18n.getLang() === 'en') ? 'en' : 'es';
+    const apkAvailable = Boolean(state && state.apkStatus && state.apkStatus.available);
     return `
       <section class="panel" id="descargar-pc">
         <div class="panel-head">
@@ -93,12 +94,12 @@
             <div class="download-card-actions">
               <a class="btn btn-primary btn-sm"
                  href="/api/pc/download-app?os=windows&format=zip"
-                 download="Pan-launcher-Windows.zip">
+                 download="Pan-Launcher-Windows.zip">
                 <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinZipBtn'))}
               </a>
               <a class="btn btn-outline-accent btn-sm"
                  href="/api/pc/download-app?os=windows&format=exe"
-                 download="Pan-launcher-Setup.exe">
+                 download="Pan-Launcher-Setup.exe">
                 <span data-icon="download"></span> ${escapeHtml(t('settings.dlWinExeBtn'))}
               </a>
             </div>
@@ -115,7 +116,7 @@
             <div class="download-card-actions">
               <a class="btn btn-outline-accent btn-sm"
                  href="/api/pc/download-app?os=mac&format=zip"
-                 download="Pan-launcher-macOS.zip">
+                 download="Pan-Launcher-macOS.zip">
                 <span data-icon="download"></span> ${escapeHtml(t('settings.dlMacZipBtn'))}
               </a>
               <a class="btn btn-sm"
@@ -137,12 +138,12 @@
             <div class="download-card-actions">
               <a class="btn btn-outline-accent btn-sm"
                  href="/api/pc/download-app?os=linux"
-                 download="Pan-launcher.sh">
+                 download="Pan-Launcher.sh">
                 <span data-icon="download"></span> ${escapeHtml(t('settings.dlLinuxShBtn'))}
               </a>
               <a class="btn btn-sm"
                  href="/api/pc/download-app?os=linux&format=zip"
-                 download="Pan-launcher-Linux.zip">
+                 download="Pan-Launcher-Linux.zip">
                 <span data-icon="download"></span> ${escapeHtml(t('settings.dlLinuxZipBtn'))}
               </a>
             </div>
@@ -157,7 +158,13 @@
               <p>${t('settings.dlAndroidPackDesc')}</p>
             </div>
             <div class="download-card-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-action="android-export-pack">
+              ${apkAvailable ? `
+              <a class="btn btn-primary btn-sm"
+                 href="/api/pc/download-app?os=android&format=apk"
+                 download="launcher-mobile.apk">
+                <span data-icon="download"></span> ${escapeHtml(t('settings.dlAndroidApkBtn'))}
+              </a>` : ''}
+              <button type="button" class="btn ${apkAvailable ? 'btn-outline-accent' : 'btn-primary'} btn-sm" data-action="android-export-pack">
                 <span data-icon="download"></span> ${escapeHtml(t('settings.dlAndroidPackBtn'))}
               </button>
               <a class="btn btn-outline-accent btn-sm"
@@ -177,6 +184,7 @@
           <div>${t('settings.guideMac')}</div>
           <div>${t('settings.guideLinux')}</div>
           <div>${t('settings.guideAndroid')}</div>
+          <div>${t('settings.guideApk')}</div>
           <div>${t('settings.guideWeb')}</div>
         </div>
       </section>`;
@@ -203,7 +211,7 @@
           </div>
         </section>
 
-        ${installerDownloadPanel()}
+        ${installerDownloadPanel(state)}
 
         <section class="panel">
           <div class="settings-row">
