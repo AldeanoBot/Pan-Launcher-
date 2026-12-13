@@ -107,7 +107,7 @@
               <h3>${escapeHtml(t('loaders.installTitle', { loader: activeModLoader }))}</h3>
               <p>${escapeHtml(t('loaders.installSub'))}</p>
             </div>
-            <button type="button" class="btn btn-xs" data-action="loader-refresh" data-loader="${escapeHtml(kind)}">
+            <button type="button" class="btn btn-xs" data-action="loader-refresh" data-loader="${escapeHtml(activeModLoader.toLowerCase())}">
               <span data-icon="refresh"></span> ${escapeHtml(t('loaders.refresh'))}
             </button>
           </div>
@@ -115,7 +115,7 @@
           <div class="loader-form-grid">
             <div class="field">
               <label for="loader-base">${escapeHtml(t('loaders.baseLabel'))}</label>
-              <select id="loader-base" data-loader="${escapeHtml(kind)}">
+              <select id="loader-base" data-loader="${escapeHtml(activeModLoader.toLowerCase())}">
                 ${baseOptions.length
                   ? baseOptions.map((ver) => `<option value="${escapeHtml(ver)}"${loaders.base === ver ? ' selected' : ''}>${escapeHtml(ver)}</option>`).join('')
                   : `<option value="">${escapeHtml(t('loaders.noVanilla'))}</option>`}
@@ -137,7 +137,7 @@
             </div>
 
             <div class="loader-form-actions">
-              <button type="button" class="btn btn-primary" data-action="loader-install" data-loader="${escapeHtml(kind)}"
+              <button type="button" class="btn btn-primary" data-action="loader-install" data-loader="${escapeHtml(activeModLoader.toLowerCase())}"
                       ${!loaders.base || !loaders.selected || (loaders.status && loaders.status.active) ? 'disabled' : ''}>
                 ${escapeHtml(t('loaders.installBtn'))}
               </button>

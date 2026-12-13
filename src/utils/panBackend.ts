@@ -114,25 +114,28 @@ export function neoforgeKeys(gameVersion: string): string[] {
   return [...new Set(keys)];
 }
 
-export function parseSemverTuple(raw: string): [number, number, number] {
-  const m = String(raw || '').trim().match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
-  if (!m) return [0, 0, 0];
-  return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+export function parseSemverTuple(raw: string): [number, number, number, number] {
+  const m = String(raw || '').trim().match(/^(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?/);
+  if (!m) return [0, 0, 0, 0];
+  return [Number(m[1]), Number(m[2]), Number(m[3] || 0), Number(m[4] || 0)];
 }
 
 export function compareSemverDesc(leftVer: string, rightVer: string): number {
   const a = parseSemverTuple(leftVer);
   const b = parseSemverTuple(rightVer);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     if (a[i] !== b[i]) return b[i] - a[i];
   }
+  const preA = /-/.test(leftVer);
+  const preB = /-/.test(rightVer);
+  if (preA !== preB) return preA ? 1 : -1;
   return rightVer.localeCompare(leftVer, undefined, { numeric: true });
 }
 
 export function isFabricLoaderAtLeast(loaderVersion: string, minVersion: string): boolean {
   const a = parseSemverTuple(loaderVersion);
   const b = parseSemverTuple(minVersion);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     if (a[i] !== b[i]) return a[i] > b[i];
   }
   return true;
@@ -144,7 +147,7 @@ export function minFabricLoaderForMcVersion(gameVersion: string): string | null 
 
 function compareLoaderItems(left: PanLoaderCatalogItem, right: PanLoaderCatalogItem): number {
   if (left.stable !== right.stable) return left.stable ? -1 : 1;
-  return compareSemverDesc(left.id, right.id);
+  return compareSemverDesc(left.loaderVersion || left.id, right.loaderVersion || right.id);
 }
 
 export function mapFabricLoaderItems(data: unknown, gameVersion: string): PanLoaderCatalogItem[] {
@@ -173,7 +176,7 @@ export function mapFabricLoaderItems(data: unknown, gameVersion: string): PanLoa
     });
   }
   if (items.length === 0) {
-    throw new Error(`Fabric no publica cargadores para ${gameVersion}.`);
+    return [];
   }
   const minVer = minFabricLoaderForMcVersion(gameVersion);
   let filtered = items;
@@ -202,9 +205,6 @@ export function mapForgeLoaderItems(xml: string, gameVersion: string): PanLoader
       stable: true,
       maven: `net.minecraftforge:forge:${value}`,
     }));
-  if (items.length === 0) {
-    throw new Error(`Forge no publica versiones para ${gameVersion}.`);
-  }
   return items.sort(compareLoaderItems);
 }
 
@@ -221,9 +221,6 @@ export function mapNeoforgeLoaderItems(xml: string, gameVersion: string): PanLoa
       stable: !/-beta|-alpha|snapshot/.test(value),
       maven: `net.neoforged:neoforge:${value}`,
     }));
-  if (items.length === 0) {
-    throw new Error(`NeoForge no publica versiones para ${gameVersion}.`);
-  }
   return items.sort(compareLoaderItems);
 }
 
@@ -252,9 +249,6 @@ export function mapQuiltLoaderItems(data: unknown, gameVersion: string): PanLoad
       maven: typeof info.maven === 'string' ? info.maven : `org.quiltmc:quilt-loader:${info.version}`,
       minJava: Number.isInteger(minJavaNum) && minJavaNum > 0 ? minJavaNum : null,
     });
-  }
-  if (items.length === 0) {
-    throw new Error(`Quilt no publica cargadores para ${gameVersion}.`);
   }
   return items.sort(compareLoaderItems);
 }

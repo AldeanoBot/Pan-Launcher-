@@ -14,6 +14,8 @@ import {
   normalizeLoaderId,
   parseMavenVersions,
   parseProfileVersionId,
+  parseSemverTuple,
+  compareSemverDesc,
   requiredJavaForVersion,
 } from './panBackend';
 
@@ -197,4 +199,12 @@ test('generateDefaultPngSkin emits valid 64x64 RGBA PNG payloads for Steve and A
     assert.equal(raw.readUInt32BE(16), 64);
     assert.equal(raw.readUInt32BE(20), 64);
   }
+});
+
+test('4-part semver sorting and empty official catalogs for unreleased versions behave deterministically', () => {
+  assert.deepEqual(parseSemverTuple('26.3.0.120'), [26, 3, 0, 120]);
+  assert.ok(compareSemverDesc('26.3.0.120', '26.3.0.117') < 0);
+  assert.ok(compareSemverDesc('26.3.0.117', '26.3.0.9') < 0);
+  assert.deepEqual(mapFabricLoaderItems([], '1.21.11'), []);
+  assert.deepEqual(mapQuiltLoaderItems([], '1.21.11'), []);
 });

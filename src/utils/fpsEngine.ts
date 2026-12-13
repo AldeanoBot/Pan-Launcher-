@@ -258,16 +258,71 @@ export function generateOptionsTxt(video: VideoSettings, network: NetworkConfig)
   ].join('\n');
 }
 
+export const MUSIC_SERVICES = [
+  { id: 'auto', name: 'Auto (Reproductor activo)', webUrl: 'https://open.spotify.com/', nativeUri: '' },
+  { id: 'spotify', name: 'Spotify', webUrl: 'https://open.spotify.com/', nativeUri: 'spotify:' },
+  { id: 'ytmusic', name: 'YouTube Music', webUrl: 'https://music.youtube.com/', nativeUri: 'https://music.youtube.com/' },
+  { id: 'applemusic', name: 'Apple Music', webUrl: 'https://music.apple.com/', nativeUri: 'music://' },
+  { id: 'amazonmusic', name: 'Amazon Music', webUrl: 'https://music.amazon.com/', nativeUri: 'https://music.amazon.com/' },
+] as const;
+
+export function normalizeMusicService(raw: unknown): 'auto' | 'spotify' | 'ytmusic' | 'applemusic' | 'amazonmusic' {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'spotify' || val === 'ytmusic' || val === 'applemusic' || val === 'amazonmusic') {
+    return val;
+  }
+  return 'auto';
+}
+
+export function sanitizeMusicUrl(raw: unknown, service: unknown = 'auto'): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/[\r\n"'<>`\\|;&$]/.test(trimmed)) return '';
+  if (/^spotify:[a-z0-9:_-]+$/i.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    const host = parsed.hostname.toLowerCase();
+    const allowed = [
+      'open.spotify.com',
+      'play.spotify.com',
+      'music.youtube.com',
+      'www.youtube.com',
+      'youtu.be',
+      'music.apple.com',
+      'music.amazon.com',
+      'music.amazon.es',
+      'music.amazon.co.uk',
+      'music.amazon.de',
+      'music.amazon.fr',
+      'music.amazon.ca',
+      'music.amazon.jp',
+      'music.amazon.com.mx',
+    ];
+    const ok = allowed.some((h) => host === h || host.endsWith(`.${h}`));
+    return ok ? parsed.toString() : '';
+  } catch {
+    void service;
+    return '';
+  }
+}
+
 export function generatePanClientJson(raw?: Partial<PanClientSettings> | null): string {
   const src = raw && typeof raw === 'object' ? raw : {};
   const clamp = (val: unknown, min: number, max: number, fallback: number): number => {
     const n = Number(val);
     return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
   };
+  const service = normalizeMusicService(src.musicService);
   const cfg: PanClientSettings = {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : true,
     menuKeyCode: Number.isFinite(Number(src.menuKeyCode)) ? Number(src.menuKeyCode) : 340,
     menuKeyName: String(src.menuKeyName || 'key.keyboard.left.shift'),
+    musicKeyCode: Number.isFinite(Number(src.musicKeyCode)) ? Number(src.musicKeyCode) : 344,
+    musicKeyName: String(src.musicKeyName || 'key.keyboard.right.shift'),
+    musicService: service,
+    musicPlaylistUrl: sanitizeMusicUrl(src.musicPlaylistUrl, service),
+    showMusicHud: typeof src.showMusicHud === 'boolean' ? src.showMusicHud : true,
     particleCulling: typeof src.particleCulling === 'boolean' ? src.particleCulling : true,
     particleDensityPercent: clamp(src.particleDensityPercent, 10, 100, 35),
     entityCulling: typeof src.entityCulling === 'boolean' ? src.entityCulling : true,

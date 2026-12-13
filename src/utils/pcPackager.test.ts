@@ -334,6 +334,7 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
       'assert mod.is_fabric_at_least("0.19.5", (0, 19, 5))',
       'assert not mod.is_fabric_at_least("0.16.10", (0, 19, 5))',
       'assert mod.parse_semver_tuple("0.20.1") > mod.parse_semver_tuple("0.19.5")',
+      'assert mod.parse_semver_tuple("26.3.0.120") > mod.parse_semver_tuple("26.3.0.117")',
       'assert mod.required_java_for_version("26.3") == 25',
       'assert mod.required_java_for_version("26.2") == 25',
       'assert mod.MODRINTH_SLUGS.get("badoptimizations") == "g96Z4WVZ"',
@@ -353,10 +354,29 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
   assert.match(ps1, /pan-client\.jar/);
   assert.match(ps1, /pan-client\.json/);
   assert.match(ps1, /pan-options-initialized\.flag/);
+  assert.match(ps1, /Expand-ZipStripRoot/);
+  assert.match(ps1, /Find-SystemJavaw/);
+  assert.match(ps1, /api\.azul\.com/);
+  assert.match(ps1, /"16M".*"32M"/);
+  assert.match(ps1, /G1HeapRegionSize=\$g1Region/);
+  assert.match(ps1, /auth_session/);
+  assert.match(srvPs1, /Install-ServerManagedJava/);
   assert.match(srvPs1, /api\/local\/minimize-ui/);
   assert.match(srvPs1, /api\/local\/apply-options/);
+  assert.match(srvPs1, /api\/local\/java/);
+  assert.match(srvPs1, /api\/local\/java\/install/);
+  assert.match(srvPs1, /Select-Object -First 1200/);
+  assert.match(srvPs1, /supported/);
   assert.match(serverPy, /api\/local\/minimize-ui/);
   assert.match(serverPy, /api\/local\/apply-options/);
+  assert.match(serverPy, /api\/local\/java/);
+  assert.match(serverPy, /api\/local\/java\/install/);
+  assert.match(serverPy, /install_managed_java/);
+  assert.match(serverPy, /api\.azul\.com/);
+  assert.match(serverPy, /"16M".*"32M"/);
+  assert.match(serverPy, /G1HeapRegionSize=\{region_mb\}/);
+  assert.match(serverPy, /auth_session/);
+  assert.match(serverPy, /"supported":/);
   assert.match(serverPy, /pan-options-initialized\.flag/);
   assert.match(serverPy, /pan-client\.json/);
 });

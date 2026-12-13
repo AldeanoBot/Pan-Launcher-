@@ -865,18 +865,18 @@
     const clean = String(raw || '').trim().split('+')[0];
     const [core, pre] = clean.split('-');
     const nums = core.split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : 0));
-    while (nums.length < 3) nums.push(0);
-    return { nums: nums.slice(0, 3), isPre: Boolean(pre) };
+    while (nums.length < 4) nums.push(0);
+    return { nums: nums.slice(0, 4), isPre: Boolean(pre), pre: pre || '' };
   }
 
   function compareSemverDesc(a, b) {
     const pa = parseSemverTuple(a);
     const pb = parseSemverTuple(b);
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       if (pa.nums[i] !== pb.nums[i]) return pb.nums[i] - pa.nums[i];
     }
     if (pa.isPre !== pb.isPre) return pa.isPre ? 1 : -1;
-    return String(b).localeCompare(String(a));
+    return String(b).localeCompare(String(a), undefined, { numeric: true });
   }
 
   function isFabricLoaderAtLeast(ver, minTuple) {
@@ -912,21 +912,58 @@
           if (fb.length > 0) clean = fb;
         }
       }
+    }
+    if (['fabric', 'quilt', 'forge', 'neoforge'].includes(loader)) {
       clean.sort((a, b) => {
         if (a.stable !== b.stable) return a.stable ? -1 : 1;
-        return compareSemverDesc(a.id, b.id);
+        return compareSemverDesc(a.loaderVersion || a.id, b.loaderVersion || b.id);
       });
-      return clean;
     }
     return clean;
+  }
+
+  async function fetchWithRetry(url, init, attempts = 3) {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      try {
+        const resp = await fetch(url, init);
+        if (resp.status >= 500 && attempt < attempts) {
+          await new Promise((r) => setTimeout(r, attempt * 350));
+          continue;
+        }
+        return resp;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < attempts) {
+          await new Promise((r) => setTimeout(r, attempt * 350));
+        }
+      }
+    }
+    throw lastErr || new Error('Network error');
+  }
+
+  function neoforgePrefixes(gv) {
+    const cal = String(gv || '').match(/^(\d{2,})\.(\d+)(?:\.(\d+))?$/);
+    if (cal && Number(cal[1]) >= 26) return [gv];
+    const m = String(gv || '').match(/^1\.(\d+)(?:\.(\d+))?$/);
+    if (m) return [`${Number(m[1])}.${Number(m[2] || 0)}`, gv];
+    return [gv];
   }
 
   async function fetchOfficialLoaderCatalog(loader, gameVersion) {
     const cleanLoader = String(loader || '').trim().toLowerCase();
     const gv = parseCompositeVersionId(gameVersion).mcVersion || String(gameVersion || '1.21.4').trim();
+    const loaderLabel = cleanLoader === 'neoforge' ? 'NeoForge'
+      : cleanLoader === 'fabric' ? 'Fabric'
+      : cleanLoader === 'quilt' ? 'Quilt'
+      : cleanLoader === 'forge' ? 'Forge'
+      : cleanLoader;
+    const noBuildsWarning = tr('loaderBar.noBuildsForVer', { loader: loaderLabel, mc: gv }, `${loaderLabel} aún no tiene builds oficiales publicadas para ${gv}.`);
+    const connErrWarning = tr('install.catalogConnErr', { loader: loaderLabel }, `No se pudo consultar el catálogo oficial de ${loaderLabel} (error de red/TLS).`);
+
     if (cleanLoader === 'fabric') {
       try {
-        const resp = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(gv)}`);
+        const resp = await fetchWithRetry(`https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(gv)}`);
         if (resp.ok) {
           const list = await resp.json();
           const mapped = (Array.isArray(list) ? list : []).map((row) => ({
@@ -936,23 +973,29 @@
             gameVersion: gv,
             stable: Boolean(row.loader && row.loader.stable)
           }));
+          const items = sortLoaderItemsStableFirst('fabric', mapped, gv).slice(0, 60);
           return {
-            items: sortLoaderItemsStableFirst('fabric', mapped, gv).slice(0, 60),
+            items,
             loader: 'fabric',
             gameVersion: gv,
+            supported: items.length > 0,
             stale: false,
+            warning: items.length ? null : noBuildsWarning,
             source: 'fabric-meta'
           };
         }
         if (resp.status === 400 || resp.status === 404) {
-          return { items: [], loader: 'fabric', gameVersion: gv, stale: false, source: 'fabric-meta' };
+          return { items: [], loader: 'fabric', gameVersion: gv, supported: false, stale: false, warning: noBuildsWarning, source: 'fabric-meta' };
         }
       } catch {
-        // Fall through
+        return { items: [], loader: 'fabric', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
       }
-    } else if (cleanLoader === 'quilt') {
+      return { items: [], loader: 'fabric', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
+    }
+
+    if (cleanLoader === 'quilt') {
       try {
-        const resp = await fetch(`https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(gv)}`);
+        const resp = await fetchWithRetry(`https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(gv)}`);
         if (resp.ok) {
           const list = await resp.json();
           const mapped = (Array.isArray(list) ? list : []).map((row) => {
@@ -965,21 +1008,83 @@
               stable: Boolean(ver && !/-(beta|alpha)/i.test(ver))
             };
           });
+          const items = sortLoaderItemsStableFirst('quilt', mapped, gv).slice(0, 60);
           return {
-            items: sortLoaderItemsStableFirst('quilt', mapped, gv).slice(0, 60),
+            items,
             loader: 'quilt',
             gameVersion: gv,
+            supported: items.length > 0,
             stale: false,
+            warning: items.length ? null : noBuildsWarning,
             source: 'quilt-meta'
           };
         }
         if (resp.status === 400 || resp.status === 404) {
-          return { items: [], loader: 'quilt', gameVersion: gv, stale: false, source: 'quilt-meta' };
+          return { items: [], loader: 'quilt', gameVersion: gv, supported: false, stale: false, warning: noBuildsWarning, source: 'quilt-meta' };
         }
       } catch {
-        // Fall through
+        return { items: [], loader: 'quilt', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
       }
+      return { items: [], loader: 'quilt', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
     }
+
+    if (cleanLoader === 'forge') {
+      try {
+        const resp = await fetchWithRetry('https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml');
+        if (resp.ok) {
+          const xml = await resp.text();
+          const prefix = `${gv}-`;
+          const raw = [...xml.matchAll(/<version>([^<]+)<\/version>/g)]
+            .map((m) => m[1].trim())
+            .filter((v) => v.startsWith(prefix))
+            .map((v) => {
+              const lv = v.slice(prefix.length);
+              return { id: v, label: lv, loaderVersion: lv, gameVersion: gv, stable: !/-(alpha|beta|rc)/i.test(lv) };
+            });
+          const items = sortLoaderItemsStableFirst('forge', raw, gv).slice(0, 60);
+          return {
+            items,
+            loader: 'forge',
+            gameVersion: gv,
+            supported: items.length > 0,
+            stale: false,
+            warning: items.length ? null : noBuildsWarning,
+            source: 'forge-maven'
+          };
+        }
+      } catch {
+        return { items: [], loader: 'forge', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
+      }
+      return { items: [], loader: 'forge', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
+    }
+
+    if (cleanLoader === 'neoforge') {
+      try {
+        const resp = await fetchWithRetry('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml');
+        if (resp.ok) {
+          const xml = await resp.text();
+          const prefixes = neoforgePrefixes(gv);
+          const raw = [...xml.matchAll(/<version>([^<]+)<\/version>/g)]
+            .map((m) => m[1].trim())
+            .filter((v) => prefixes.some((p) => v.startsWith(`${p}.`)))
+            .map((v) => ({ id: v, label: v, loaderVersion: v, gameVersion: gv, stable: !/-(alpha|beta|rc)/i.test(v) }));
+          const items = sortLoaderItemsStableFirst('neoforge', raw, gv).slice(0, 60);
+          return {
+            items,
+            loader: 'neoforge',
+            gameVersion: gv,
+            supported: items.length > 0,
+            stale: false,
+            warning: items.length ? null : noBuildsWarning,
+            source: 'neoforge-maven'
+          };
+        }
+      } catch {
+        return { items: [], loader: 'neoforge', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
+      }
+      return { items: [], loader: 'neoforge', gameVersion: gv, supported: false, stale: true, warning: connErrWarning, source: 'network-error' };
+    }
+
     return null;
   }
 
@@ -1242,22 +1347,34 @@
           localRes = await apiFetchJson(
             `/api/pan/catalog/${encodeURIComponent(cleanLoader)}/${encodeURIComponent(gv)}${force ? '?force=true' : ''}`
           );
-          if (localRes && Array.isArray(localRes.items) && localRes.items.length > 0) {
-            return {
-              ...localRes,
-              loader: cleanLoader,
-              gameVersion: gv,
-              items: sortLoaderItemsStableFirst(cleanLoader, localRes.items, gv)
-            };
+          if (localRes && Array.isArray(localRes.items)) {
+            const sorted = sortLoaderItemsStableFirst(cleanLoader, localRes.items, gv);
+            if (sorted.length > 0 || localRes.stale === false) {
+              return {
+                ...localRes,
+                loader: cleanLoader,
+                gameVersion: gv,
+                supported: localRes.supported !== undefined ? Boolean(localRes.supported) : sorted.length > 0,
+                items: sorted
+              };
+            }
           }
         } catch {
           // Fall back to direct official metadata
         }
         const direct = await fetchOfficialLoaderCatalog(cleanLoader, gv);
-        if (direct && (direct.items.length > 0 || !localRes || localRes.stale)) {
+        if (direct && (direct.items.length > 0 || !direct.stale || !localRes)) {
           return direct;
         }
-        return localRes || { items: [], loader: cleanLoader, gameVersion: gv, stale: true, warning: '', source: 'cache' };
+        return localRes || {
+          items: [],
+          loader: cleanLoader,
+          gameVersion: gv,
+          supported: false,
+          stale: true,
+          warning: tr('install.catalogConnErr', { loader: cleanLoader }, `No se pudo consultar el catálogo oficial de ${cleanLoader}.`),
+          source: 'cache'
+        };
       }
     }),
     install: Object.freeze({
@@ -1765,22 +1882,34 @@
           localRes = await apiFetchJson(
             `/api/pan/loaders/${encodeURIComponent(cleanLoader)}/${encodeURIComponent(gv)}${force ? '?force=true' : ''}`
           );
-          if (localRes && Array.isArray(localRes.items) && localRes.items.length > 0) {
-            return {
-              ...localRes,
-              loader: cleanLoader,
-              gameVersion: gv,
-              items: sortLoaderItemsStableFirst(cleanLoader, localRes.items, gv)
-            };
+          if (localRes && Array.isArray(localRes.items)) {
+            const sorted = sortLoaderItemsStableFirst(cleanLoader, localRes.items, gv);
+            if (sorted.length > 0 || localRes.stale === false) {
+              return {
+                ...localRes,
+                loader: cleanLoader,
+                gameVersion: gv,
+                supported: localRes.supported !== undefined ? Boolean(localRes.supported) : sorted.length > 0,
+                items: sorted
+              };
+            }
           }
         } catch {
           // Fall back to direct official metadata
         }
         const direct = await fetchOfficialLoaderCatalog(cleanLoader, gv);
-        if (direct && (direct.items.length > 0 || !localRes || localRes.stale)) {
+        if (direct && (direct.items.length > 0 || !direct.stale || !localRes)) {
           return direct;
         }
-        return localRes || { items: [], loader: cleanLoader, gameVersion: gv, stale: true, source: 'cache' };
+        return localRes || {
+          items: [],
+          loader: cleanLoader,
+          gameVersion: gv,
+          supported: false,
+          stale: true,
+          warning: tr('install.catalogConnErr', { loader: cleanLoader }, `No se pudo consultar el catálogo oficial de ${cleanLoader}.`),
+          source: 'cache'
+        };
       },
       install: async (request) => {
         const loader = String((request && request.loader) || '');
@@ -1922,7 +2051,45 @@
           profile
         };
       },
-      java: async (versionId) => resolveJavaStatus(versionId || store.config.launch.versionId),
+      java: async (versionId) => {
+        const targetVer = versionId || store.config.launch.versionId;
+        const health = await checkLocalHostHealth();
+        if (health && health.canLaunchJava) {
+          try {
+            const remote = await apiFetchJson(`/api/local/java?mcVersion=${encodeURIComponent(String(targetVer || '1.21.4'))}`);
+            if (remote && remote.ok !== false) {
+              return {
+                requiredMajor: Number(remote.requiredMajor) || requiredJavaFor(targetVer),
+                installations: Array.isArray(remote.installations) ? remote.installations : [],
+                selected: remote.selected || null,
+                error: remote.error || null
+              };
+            }
+          } catch {
+            // Fall through to local status fallback
+          }
+        }
+        return resolveJavaStatus(targetVer);
+      },
+      installJava: async (majorOrVer) => {
+        const health = await checkLocalHostHealth(true);
+        if (!health || !health.canLaunchJava) {
+          throw new Error(tr('bridge.javaInstallDesktopOnly', null, 'La auto-instalación de Java requiere abrir Pan-Launcher en PC (Windows, Linux o macOS).'));
+        }
+        const opts = (majorOrVer && typeof majorOrVer === 'object') ? majorOrVer : {};
+        const mcVersion = String(opts.mcVersion || (typeof majorOrVer === 'string' && majorOrVer.includes('.') ? majorOrVer : '') || store.config.launch.versionId || '1.21.4');
+        const major = Number(opts.major || (typeof majorOrVer === 'number' ? majorOrVer : requiredJavaFor(mcVersion))) || 21;
+        const resp = await fetch('/api/local/java/install', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ major, mcVersion })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.ok === false) {
+          throw new Error((data && data.error) || tr('msg.javaInstallFail', { major }, `No se pudo auto-instalar Java ${major}.`));
+        }
+        return data;
+      },
       start: async () => {
         const preflight = await window.nexus.launch.preflight();
         if (!preflight.ready) {

@@ -15,6 +15,11 @@ export const DEFAULT_PAN_CLIENT_SETTINGS = {
   enabled: true,
   menuKeyCode: 340, // GLFW_KEY_LEFT_SHIFT
   menuKeyName: 'key.keyboard.left.shift',
+  musicKeyCode: 344, // GLFW_KEY_RIGHT_SHIFT
+  musicKeyName: 'key.keyboard.right.shift',
+  musicService: 'auto' as const,
+  musicPlaylistUrl: '',
+  showMusicHud: true,
   particleCulling: true,
   particleDensityPercent: 35,
   entityCulling: true,

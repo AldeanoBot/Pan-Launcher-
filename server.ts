@@ -454,7 +454,7 @@ let cachedDefaultSkins: DefaultSkinAsset[] | null = null;
 const PAN_MANIFEST_TTL_MS = 5 * 60 * 1000;
 const PAN_CATALOG_TTL_MS = 15 * 60 * 1000;
 
-async function fetchWithTimeout(url: string, accept: string, timeoutMs = 6000): Promise<Response> {
+async function fetchWithTimeout(url: string, accept: string, timeoutMs = 7500): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -470,15 +470,41 @@ async function fetchWithTimeout(url: string, accept: string, timeoutMs = 6000): 
   }
 }
 
+async function fetchWithRetry(
+  url: string,
+  accept: string,
+  timeoutMs = 7500,
+  attempts = 3
+): Promise<Response> {
+  let lastErr: unknown = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const resp = await fetchWithTimeout(url, accept, timeoutMs);
+      if (resp.ok || resp.status === 400 || resp.status === 404 || i === attempts - 1) {
+        return resp;
+      }
+      if (resp.status !== 429 && resp.status < 500) {
+        return resp;
+      }
+      lastErr = new Error(`Error HTTP ${resp.status}`);
+    } catch (err) {
+      lastErr = err;
+      if (i === attempts - 1) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 220 * (i + 1)));
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Error de red al consultar el servidor oficial.');
+}
+
 async function getPanVersions(force = false): Promise<PanVersionsCacheEntry> {
   if (!force && cachedPanManifest && Date.now() - cachedPanManifest.fetchedAt < PAN_MANIFEST_TTL_MS) {
     return cachedPanManifest;
   }
   try {
-    const resp = await fetchWithTimeout(
+    const resp = await fetchWithRetry(
       'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json',
       'application/json',
-      6000
+      7500
     );
     if (!resp.ok) {
       throw new Error(`Error HTTP ${resp.status} en piston-meta.mojang.com`);
@@ -529,6 +555,13 @@ async function getPanVersions(force = false): Promise<PanVersionsCacheEntry> {
   }
 }
 
+const LOADER_DISPLAY_NAMES: Record<string, string> = {
+  fabric: 'Fabric',
+  forge: 'Forge',
+  neoforge: 'NeoForge',
+  quilt: 'Quilt',
+};
+
 async function getPanLoaderCatalog(
   loader: 'fabric' | 'forge' | 'neoforge' | 'quilt',
   gameVersion: string,
@@ -539,6 +572,7 @@ async function getPanLoaderCatalog(
   gameVersion: string;
   fetchedAt: number;
   source: 'official' | 'cache';
+  supported: boolean;
   stale: boolean;
   warning: string | null;
   items: PanLoaderCatalogItem[];
@@ -549,24 +583,28 @@ async function getPanLoaderCatalog(
   const key = `${loader}:${gameVersion}`;
   const cached = cachedPanCatalogs.get(key);
   if (!force && cached && Date.now() - cached.fetchedAt < PAN_CATALOG_TTL_MS) {
+    const supported = cached.items.length > 0;
     return {
       schemaVersion: 1,
       loader,
       gameVersion,
       fetchedAt: cached.fetchedAt,
       source: 'official',
+      supported,
       stale: false,
-      warning: null,
+      warning: supported
+        ? null
+        : `${LOADER_DISPLAY_NAMES[loader] || loader} no publica compilaciones oficiales para Minecraft ${gameVersion}.`,
       items: cached.items,
     };
   }
   try {
     let items: PanLoaderCatalogItem[] = [];
     if (loader === 'fabric') {
-      const resp = await fetchWithTimeout(
+      const resp = await fetchWithRetry(
         `https://meta.fabricmc.net/v2/versions/loader/${encodeURIComponent(gameVersion)}`,
         'application/json',
-        6500
+        7500
       );
       if (resp.status === 400 || resp.status === 404) {
         items = [];
@@ -575,10 +613,10 @@ async function getPanLoaderCatalog(
         items = mapFabricLoaderItems(await resp.json(), gameVersion);
       }
     } else if (loader === 'quilt') {
-      const resp = await fetchWithTimeout(
+      const resp = await fetchWithRetry(
         `https://meta.quiltmc.org/v3/versions/loader/${encodeURIComponent(gameVersion)}`,
         'application/json',
-        6500
+        7500
       );
       if (resp.status === 400 || resp.status === 404) {
         items = [];
@@ -587,23 +625,32 @@ async function getPanLoaderCatalog(
         items = mapQuiltLoaderItems(await resp.json(), gameVersion);
       }
     } else if (loader === 'forge') {
-      const resp = await fetchWithTimeout(
+      const resp = await fetchWithRetry(
         'https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml',
-        'application/xml',
-        7500
+        'application/xml,text/xml;q=0.9,*/*;q=0.8',
+        9000
       );
-      if (!resp.ok) throw new Error(`Error HTTP ${resp.status} en maven.minecraftforge.net`);
-      items = mapForgeLoaderItems(await resp.text(), gameVersion);
+      if (resp.status === 404) {
+        items = [];
+      } else {
+        if (!resp.ok) throw new Error(`Error HTTP ${resp.status} en maven.minecraftforge.net`);
+        items = mapForgeLoaderItems(await resp.text(), gameVersion);
+      }
     } else {
-      const resp = await fetchWithTimeout(
+      const resp = await fetchWithRetry(
         'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml',
-        'application/xml',
-        7500
+        'application/xml,text/xml;q=0.9,*/*;q=0.8',
+        9000
       );
-      if (!resp.ok) throw new Error(`Error HTTP ${resp.status} en maven.neoforged.net`);
-      items = mapNeoforgeLoaderItems(await resp.text(), gameVersion);
+      if (resp.status === 404) {
+        items = [];
+      } else {
+        if (!resp.ok) throw new Error(`Error HTTP ${resp.status} en maven.neoforged.net`);
+        items = mapNeoforgeLoaderItems(await resp.text(), gameVersion);
+      }
     }
     const fetchedAt = Date.now();
+    const supported = items.length > 0;
     cachedPanCatalogs.set(key, { items, fetchedAt });
     return {
       schemaVersion: 1,
@@ -611,8 +658,11 @@ async function getPanLoaderCatalog(
       gameVersion,
       fetchedAt,
       source: 'official',
+      supported,
       stale: false,
-      warning: null,
+      warning: supported
+        ? null
+        : `${LOADER_DISPLAY_NAMES[loader] || loader} no publica compilaciones oficiales para Minecraft ${gameVersion}.`,
       items,
     };
   } catch (err) {
@@ -623,6 +673,7 @@ async function getPanLoaderCatalog(
         gameVersion,
         fetchedAt: cached.fetchedAt,
         source: 'cache',
+        supported: cached.items.length > 0,
         stale: true,
         warning: err instanceof Error ? err.message : 'Catálogo en caché por falta de conexión.',
         items: cached.items,

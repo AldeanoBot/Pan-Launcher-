@@ -59,10 +59,17 @@ export interface NetworkConfig {
   tcpNoDelay: boolean;
 }
 
+export type MusicServiceId = 'auto' | 'spotify' | 'ytmusic' | 'applemusic' | 'amazonmusic';
+
 export interface PanClientSettings {
   enabled: boolean;
   menuKeyCode: number; // 340 = GLFW_KEY_LEFT_SHIFT
   menuKeyName: string;
+  musicKeyCode: number; // 344 = GLFW_KEY_RIGHT_SHIFT
+  musicKeyName: string;
+  musicService: MusicServiceId;
+  musicPlaylistUrl: string;
+  showMusicHud: boolean;
   particleCulling: boolean;
   particleDensityPercent: number; // 15 to 100
   entityCulling: boolean;

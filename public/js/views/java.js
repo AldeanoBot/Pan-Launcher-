@@ -23,6 +23,7 @@
     const reqMajor = jStatus.requiredMajor || requiredJavaForVersion(versionId);
     const installations = Array.isArray(jStatus.installations) ? jStatus.installations : [];
     const selected = jStatus.selected || null;
+    const isInstalling = Boolean(jStatus.installing);
 
     return `
       <div class="page">
@@ -31,9 +32,14 @@
           t('java.eyebrow'),
           t('java.title'),
           t('java.sub'),
-          `<button type="button" class="btn btn-sm" data-action="detect-java">
-             <span data-icon="refresh"></span> ${escapeHtml(t('java.detectBtn'))}
-           </button>`
+          `<div class="loader-switch">
+             <button type="button" class="btn btn-sm" data-action="detect-java" ${isInstalling ? 'disabled' : ''}>
+               <span data-icon="refresh"></span> ${escapeHtml(t('java.detectBtn'))}
+             </button>
+             <button type="button" class="btn btn-primary btn-sm" data-action="install-java" data-major="${escapeHtml(String(reqMajor))}" data-mc-version="${escapeHtml(versionId)}" ${isInstalling ? 'disabled' : ''}>
+               ${escapeHtml(isInstalling ? t('java.installingBtn', { major: reqMajor }) : t('java.autoInstallBtn', { major: reqMajor }))}
+             </button>
+           </div>`
         )}
 
         <section class="panel">
@@ -54,6 +60,8 @@
               })}
             </p>` : `<p class="java-warning">${escapeHtml(t('java.missingRuntime'))}</p>`}
 
+          <p class="muted" style="margin-top:8px;">${escapeHtml(t('java.autoOnPlayHint'))}</p>
+          ${jStatus.installedBanner ? `<p class="java-selected" style="margin-top:8px;"><strong>${escapeHtml(jStatus.installedBanner)}</strong></p>` : ''}
           ${jStatus.error ? `<p class="java-error" style="margin-top:8px;">${escapeHtml(jStatus.error)}</p>` : ''}
         </section>
 

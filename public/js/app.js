@@ -592,7 +592,9 @@
       dl.stale = Boolean(res && res.stale);
       dl.error = dl.items.length
         ? ''
-        : (res && res.warning ? res.warning : t('install.noOfficialBuilds', { loader: DIRECT_LOADER_LABELS[loader] || loader, mc: gv }));
+        : (res && res.warning
+            ? res.warning
+            : (res && res.stale ? t('install.cacheWarn') : t('install.noOfficialBuilds', { loader: DIRECT_LOADER_LABELS[loader] || loader, mc: gv })));
       dl.state = 'ready';
       const curLoaderVer = current.config && current.config.launch && current.config.launch.loaderVersion;
       if (curLoaderVer && dl.items.length > 0 && !dl.items.some((item) => item && item.id === curLoaderVer)) {
@@ -643,9 +645,11 @@
       loaders.versionFetchedAt = catalog.fetchedAt;
       loaders.versionSource = catalog.source;
       loaders.versionStale = Boolean(catalog.stale);
-      loaders.versionError = catalog.stale
-        ? (catalog.warning || t('install.cacheWarn'))
-        : '';
+      loaders.versionError = catalog.warning
+        ? catalog.warning
+        : catalog.stale
+          ? t('install.cacheWarn')
+          : (!loaders.versions.length ? t('install.noOfficialBuilds', { loader: DIRECT_LOADER_LABELS[loader] || loader, mc: base }) : '');
       loaders.versionState = 'ready';
       loaders.selected = loaders.versions.length ? loaders.versions[0].id : '';
     } catch (error) {
@@ -847,9 +851,11 @@
       form.catalogFetchedAt = catalog.fetchedAt;
       form.catalogSource = catalog.source;
       form.catalogStale = Boolean(catalog.stale);
-      form.catalogWarning = catalog.stale || catalog.warning
-        ? (catalog.warning || t('install.cacheWarn'))
-        : '';
+      form.catalogWarning = catalog.warning
+        ? catalog.warning
+        : catalog.stale
+          ? t('install.cacheWarn')
+          : (!form.catalog.length ? t('install.noOfficialBuilds', { loader: DIRECT_LOADER_LABELS[form.loader] || form.loader, mc: form.gameVersion }) : '');
       form.catalogState = 'ready';
       if (form.catalog.length && !form.catalog.some((item) => item.id === form.loaderVersion)) {
         form.loaderVersion = form.catalog[0].id;
@@ -1426,6 +1432,45 @@
           : t('msg.javaMissing'));
         break;
 
+      case 'install-java': {
+        const major = Number(node.getAttribute('data-major')) || 21;
+        const activeInst = (current.installations && current.installations.list || [])
+          .find((item) => item.id === current.config.launch.activeInstallationId);
+        const mcVersion = node.getAttribute('data-mc-version')
+          || (activeInst ? activeInst.versionId : current.config.launch.versionId)
+          || '1.21.4';
+        current.launch.javaStatus = {
+          ...(current.launch.javaStatus || {}),
+          installing: true,
+          installedBanner: '',
+          error: null
+        };
+        if (Nexus.router.current === 'java') Nexus.router.refresh();
+        toast(t('msg.javaInstalling', { major }));
+        try {
+          const result = await Nexus.api.launch.installJava({ major, mcVersion });
+          const installedMajor = Number(result && result.requiredMajor) || major;
+          await refreshLaunchPreflight();
+          current.launch.javaStatus = {
+            ...(current.launch.javaStatus || {}),
+            installing: false,
+            installedBanner: t('java.installedBanner', { major: installedMajor }),
+            error: null
+          };
+          if (Nexus.router.current === 'java') Nexus.router.refresh();
+          toast(t('msg.javaInstalledOk', { major: installedMajor }));
+        } catch (error) {
+          current.launch.javaStatus = {
+            ...(current.launch.javaStatus || {}),
+            installing: false,
+            error: publicErrorMessage(error)
+          };
+          if (Nexus.router.current === 'java') Nexus.router.refresh();
+          toast(publicErrorMessage(error), 'error');
+        }
+        break;
+      }
+
       case 'save-client-id': {
         const input = document.getElementById('ms-client-id');
         if (!input) return;
@@ -1552,13 +1597,13 @@
       }
 
       case 'loader-refresh': {
-        const loader = node.getAttribute('data-loader') || loaderForView(Nexus.router.current);
+        const loader = loaderForView(Nexus.router.current) || node.getAttribute('data-loader');
         await ensureLoaderVersions(loader, true);
         break;
       }
 
       case 'loader-install': {
-        const loader = node.getAttribute('data-loader') || loaderForView(Nexus.router.current);
+        const loader = loaderForView(Nexus.router.current) || node.getAttribute('data-loader');
         const gameVersion = current.loaders.base;
         const loaderVersion = current.loaders.selected;
         if (!loader || !gameVersion || !loaderVersion) {

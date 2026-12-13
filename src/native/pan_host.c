@@ -790,12 +790,12 @@ static void HandleMcVersionsImpl(SOCKET clientSock, int panFormat) {
                 const PanJsonValue* vers = pan_json_get(root, "versions");
 
                 if (panFormat && vers && vers->type == PAN_JSON_ARRAY) {
-                  size_t outCap = 131072;
+                  size_t outCap = 524288;
                   builtJson = (char*)malloc(outCap);
                   if (builtJson) {
                     size_t pos = (size_t)_snprintf(builtJson, outCap, "{\"stale\":false,\"source\":\"official\",\"items\":[");
                     int added = 0;
-                    for (size_t i = 0; i < vers->u.arr.count && added < 350 && pos + 320 < outCap; i++) {
+                    for (size_t i = 0; i < vers->u.arr.count && added < 1200 && pos + 320 < outCap; i++) {
                       const PanJsonValue* item = vers->u.arr.items[i];
                       const char* vtype = pan_json_str(pan_json_get(item, "type"), "release");
                       const char* vid = pan_json_str(pan_json_get(item, "id"), "");
@@ -824,29 +824,29 @@ static void HandleMcVersionsImpl(SOCKET clientSock, int panFormat) {
                     }
                   }
                 } else if (!panFormat && vers && vers->type == PAN_JSON_ARRAY) {
-                  builtJson = (char*)malloc(8192);
+                  builtJson = (char*)malloc(32768);
                   if (builtJson) {
                     char eRel[64], eSnp[64];
                     EscapeJsonStr(lrel, eRel, sizeof(eRel));
                     EscapeJsonStr(lsnp, eSnp, sizeof(eSnp));
                     size_t pos = (size_t)_snprintf(
-                        builtJson, 8192,
+                        builtJson, 32768,
                         "{\"latest\":{\"release\":\"%s\",\"snapshot\":\"%s\"},\"versions\":[",
                         eRel, eSnp);
                     int added = 0;
-                    for (size_t i = 0; i < vers->u.arr.count && added < 30 && pos + 128 < 8192; i++) {
+                    for (size_t i = 0; i < vers->u.arr.count && added < 120 && pos + 128 < 32768; i++) {
                       const PanJsonValue* item = vers->u.arr.items[i];
                       const char* vtype = pan_json_str(pan_json_get(item, "type"), "");
                       const char* vid = pan_json_str(pan_json_get(item, "id"), "");
                       if (strcmp(vtype, "release") == 0 && vid[0]) {
                         char eId[64];
                         EscapeJsonStr(vid, eId, sizeof(eId));
-                        int wn = _snprintf(builtJson + pos, 8192 - pos, "%s{\"id\":\"%s\",\"type\":\"release\"}", added > 0 ? "," : "", eId);
+                        int wn = _snprintf(builtJson + pos, 32768 - pos, "%s{\"id\":\"%s\",\"type\":\"release\"}", added > 0 ? "," : "", eId);
                         if (wn > 0) pos += (size_t)wn;
                         added++;
                       }
                     }
-                    if (pos + 4 < 8192) {
+                    if (pos + 4 < 32768) {
                       builtJson[pos++] = ']';
                       builtJson[pos++] = '}';
                       builtJson[pos] = '\0';
@@ -1659,6 +1659,51 @@ static DWORD WINAPI HttpClientThread(LPVOID param) {
   } else if (strcmp(rel, "api/local/stop") == 0 && _stricmp(method, "POST") == 0) {
     pan_mc_stop();
     SendJsonResponse(s, 200, "{\"ok\":true}");
+  } else if (strcmp(rel, "api/local/java") == 0 && _stricmp(method, "GET") == 0) {
+    char mcVer[64] = "";
+    ExtractQueryParamDecoded(queryStr, "mcVersion", mcVer, sizeof(mcVer));
+    char* javaBuf = (char*)malloc(32768);
+    if (javaBuf) {
+      pan_mc_list_java_json(mcVer, javaBuf, 32768);
+      SendJsonResponse(s, 200, javaBuf);
+      free(javaBuf);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/java/install") == 0 && _stricmp(method, "POST") == 0) {
+    DWORD javaTimeout = 120000;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&javaTimeout, sizeof(javaTimeout));
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char*)&javaTimeout, sizeof(javaTimeout));
+    int reqMajor = 21;
+    if (bodyPtr && bodyLen > 0) {
+      PanJsonValue* jreq = pan_json_parse(bodyPtr, bodyLen);
+      if (jreq && jreq->type == PAN_JSON_OBJECT) {
+        int mj = (int)pan_json_num(pan_json_get(jreq, "major"), 0);
+        if (mj > 0) {
+          reqMajor = mj;
+        } else {
+          const char* mv = pan_json_str(pan_json_get(jreq, "mcVersion"), "");
+          if (mv[0]) {
+            if (isdigit((unsigned char)mv[0]) && isdigit((unsigned char)mv[1]) && atoi(mv) >= 26) reqMajor = 25;
+            else if (strncmp(mv, "1.", 2) == 0) {
+              int minor = atoi(mv + 2);
+              if (minor >= 21 || (minor == 20 && strchr(mv + 2, '.') && atoi(strchr(mv + 2, '.') + 1) >= 5)) reqMajor = 21;
+              else if (minor >= 17) reqMajor = 17;
+              else reqMajor = 8;
+            }
+          }
+        }
+      }
+      pan_json_free(jreq);
+    }
+    char* jresBuf = (char*)malloc(16384);
+    if (jresBuf) {
+      int ok = pan_mc_install_java(reqMajor, jresBuf, 16384);
+      SendJsonResponse(s, ok ? 200 : 500, jresBuf);
+      free(jresBuf);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
   } else if (strcmp(rel, "api/local/status") == 0) {
     char* statusBuf = (char*)malloc(32768);
     if (statusBuf) {

@@ -18,12 +18,14 @@
 
   const normalizeLoaderCatalog = (result) => {
     if (Array.isArray(result)) {
-      return { items: result, stale: false, warning: null, fetchedAt: null, source: 'official' };
+      return { items: result, supported: result.length > 0, stale: false, warning: null, fetchedAt: null, source: 'official' };
     }
+    const items = Array.isArray(result && result.items) ? result.items : [];
     return {
-      items: Array.isArray(result && result.items) ? result.items : [],
+      items,
       loader: (result && result.loader) || null,
       gameVersion: (result && result.gameVersion) || null,
+      supported: result && result.supported !== undefined ? Boolean(result.supported) : items.length > 0,
       stale: Boolean(result && result.stale),
       warning: (result && result.warning) || null,
       fetchedAt: Number(result && result.fetchedAt) || null,
@@ -129,6 +131,9 @@
       preflight: () => (bridge ? bridge.launch.preflight() : unavailable()),
       java: (versionId) => (bridge ? bridge.launch.java(versionId) : unavailable()),
       javaStatus: (versionId) => (bridge ? bridge.launch.java(versionId) : unavailable()),
+      installJava: (majorOrVer) => (bridge && bridge.launch && typeof bridge.launch.installJava === 'function'
+        ? bridge.launch.installJava(majorOrVer)
+        : unavailable()),
       start: () => (bridge ? bridge.launch.start() : unavailable()),
       stop: () => (bridge ? bridge.launch.stop() : unavailable()),
       status: () => (bridge ? bridge.launch.status() : unavailable()),

@@ -34,6 +34,14 @@
 #define BCRYPT_MD5_ALGORITHM L"MD5"
 #endif
 
+#ifndef WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2
+#define WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 0x00000800
+#endif
+
+#ifndef WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3
+#define WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3 0x00002000
+#endif
+
 /* =========================================================================
  * Thread-safe Status & Logs
  * ========================================================================= */
@@ -721,26 +729,30 @@ static void compute_offline_uuid(const char* username, char out_hex[33]) {
  * ========================================================================= */
 
 static HINTERNET create_winhttp_session(void) {
-  HINTERNET h = WinHttpOpen(L"PanLauncher/2.3 (Windows)", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+  HINTERNET h = WinHttpOpen(L"PanLauncher/2.4 (Windows)", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
   if (!h) {
-    h = WinHttpOpen(L"PanLauncher/2.3 (Windows)", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+    h = WinHttpOpen(L"PanLauncher/2.4 (Windows)", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                     WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
   }
   if (h) {
+    DWORD protos = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+    WinHttpSetOption(h, WINHTTP_OPTION_SECURE_PROTOCOLS, &protos, sizeof(protos));
     WinHttpSetTimeouts(h, 8000, 12000, 15000, 60000);
   }
   return h;
 }
 
-static int http_fetch_once(
+static int http_fetch_once_ex(
     HINTERNET hSession,
     const char* url_utf8,
     const wchar_t* dest_file,
     char** out_mem,
     size_t* out_mem_len,
+    DWORD* out_status,
     char* err_buf,
     size_t err_cap) {
+  if (out_status) *out_status = 0;
   wchar_t wurl[2048];
   if (!utf8_to_wide(url_utf8, wurl, 2048)) {
     if (err_buf) _snprintf(err_buf, err_cap, "URL inválida");
@@ -786,6 +798,10 @@ static int http_fetch_once(
 
   DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
   WinHttpSetOption(hRequest, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+  if (!dest_file) {
+    const wchar_t* hdrs = L"Accept: application/json, application/xml, text/plain, */*\r\n";
+    WinHttpAddRequestHeaders(hRequest, hdrs, (ULONG)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+  }
 
   if (!WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
       !WinHttpReceiveResponse(hRequest, NULL)) {
@@ -800,6 +816,7 @@ static int http_fetch_once(
   DWORD sc_len = sizeof(status_code);
   WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                       WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &sc_len, WINHTTP_NO_HEADER_INDEX);
+  if (out_status) *out_status = status_code;
   if (status_code < 200 || status_code >= 300) {
     WinHttpCloseHandle(hRequest);
     WinHttpCloseHandle(hConnect);
@@ -924,29 +941,65 @@ static int http_download_file(
     }
   }
 
-  for (int attempt = 1; attempt <= 2; attempt++) {
+  for (int attempt = 1; attempt <= 3; attempt++) {
     char local_err[256] = {0};
-    if (http_fetch_once(hSession, url, dest_file, NULL, NULL, local_err, sizeof(local_err))) {
+    DWORD status_code = 0;
+    if (http_fetch_once_ex(hSession, url, dest_file, NULL, NULL, &status_code, local_err, sizeof(local_err))) {
       if (expected_sha1 && expected_sha1[0]) {
         char actual[41] = {0};
         if (!compute_file_sha1_hex(dest_file, actual) || _stricmp(actual, expected_sha1) != 0) {
           DeleteFileW(dest_file);
           _snprintf(local_err, sizeof(local_err), "SHA1 inválido (esperado %s)", expected_sha1);
-          if (attempt == 2 && err_buf) {
+          if (attempt == 3 && err_buf) {
             _snprintf(err_buf, err_cap, "Error descargando %s: %s", url, local_err);
           }
-          Sleep(300);
+          Sleep((DWORD)(attempt * 300));
           continue;
         }
       }
       return 1;
     }
-    if (attempt == 2 && err_buf) {
+    if (status_code == 400 || status_code == 404) {
+      if (err_buf) _snprintf(err_buf, err_cap, "Error descargando %s: %s", url, local_err);
+      return 0;
+    }
+    if (attempt == 3 && err_buf) {
       _snprintf(err_buf, err_cap, "Error descargando %s: %s", url, local_err);
     }
-    Sleep(300);
+    Sleep((DWORD)(attempt * 300));
   }
   return 0;
+}
+
+static char* http_get_text_status(
+    HINTERNET hSession,
+    const char* url,
+    size_t* out_len,
+    DWORD* out_status,
+    char* err_buf,
+    size_t err_cap) {
+  if (out_status) *out_status = 0;
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    char* mem = NULL;
+    size_t mlen = 0;
+    DWORD sc = 0;
+    char local_err[256] = {0};
+    if (http_fetch_once_ex(hSession, url, NULL, &mem, &mlen, &sc, local_err, sizeof(local_err))) {
+      if (out_status) *out_status = sc;
+      if (out_len) *out_len = mlen;
+      return mem;
+    }
+    if (out_status) *out_status = sc;
+    if (sc == 400 || sc == 404) {
+      if (err_buf) _snprintf(err_buf, err_cap, "HTTP %lu", (unsigned long)sc);
+      return NULL;
+    }
+    if (attempt == 3 && err_buf) {
+      _snprintf(err_buf, err_cap, "Error consultando %s: %s", url, local_err);
+    }
+    Sleep((DWORD)(attempt * 300));
+  }
+  return NULL;
 }
 
 static char* http_get_text(
@@ -955,20 +1008,22 @@ static char* http_get_text(
     size_t* out_len,
     char* err_buf,
     size_t err_cap) {
-  for (int attempt = 1; attempt <= 2; attempt++) {
-    char* mem = NULL;
-    size_t mlen = 0;
-    char local_err[256] = {0};
-    if (http_fetch_once(hSession, url, NULL, &mem, &mlen, local_err, sizeof(local_err))) {
-      if (out_len) *out_len = mlen;
-      return mem;
-    }
-    if (attempt == 2 && err_buf) {
-      _snprintf(err_buf, err_cap, "Error consultando %s: %s", url, local_err);
-    }
-    Sleep(300);
-  }
-  return NULL;
+  return http_get_text_status(hSession, url, out_len, NULL, err_buf, err_cap);
+}
+
+static PanJsonValue* http_get_json_status(
+    HINTERNET hSession,
+    const char* url,
+    DWORD* out_status,
+    char* err_buf,
+    size_t err_cap) {
+  size_t mlen = 0;
+  char* mem = http_get_text_status(hSession, url, &mlen, out_status, err_buf, err_cap);
+  if (!mem) return NULL;
+  PanJsonValue* v = pan_json_parse(mem, mlen);
+  free(mem);
+  if (!v && err_buf) _snprintf(err_buf, err_cap, "JSON inválido desde %s", url);
+  return v;
 }
 
 static PanJsonValue* http_get_json(
@@ -976,13 +1031,7 @@ static PanJsonValue* http_get_json(
     const char* url,
     char* err_buf,
     size_t err_cap) {
-  size_t mlen = 0;
-  char* mem = http_get_text(hSession, url, &mlen, err_buf, err_cap);
-  if (!mem) return NULL;
-  PanJsonValue* v = pan_json_parse(mem, mlen);
-  free(mem);
-  if (!v && err_buf) _snprintf(err_buf, err_cap, "JSON inválido desde %s", url);
-  return v;
+  return http_get_json_status(hSession, url, NULL, err_buf, err_cap);
 }
 
 /* =========================================================================
@@ -1093,6 +1142,30 @@ static int is_legacy_pack_mc_version_a(const char* mc_ver) {
   return minor > 0 && minor <= 12;
 }
 
+static void delete_tree_w(const wchar_t* dir) {
+  if (!dir || !dir[0]) return;
+  wchar_t pattern[MAX_PATH];
+  _snwprintf(pattern, MAX_PATH, L"%ls\\*", dir);
+  pattern[MAX_PATH - 1] = L'\0';
+  WIN32_FIND_DATAW fd;
+  HANDLE h = FindFirstFileW(pattern, &fd);
+  if (h != INVALID_HANDLE_VALUE) {
+    do {
+      if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+      wchar_t full[MAX_PATH];
+      _snwprintf(full, MAX_PATH, L"%ls\\%ls", dir, fd.cFileName);
+      full[MAX_PATH - 1] = L'\0';
+      if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+        delete_tree_w(full);
+      } else {
+        DeleteFileW(full);
+      }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+  }
+  RemoveDirectoryW(dir);
+}
+
 static int extract_full_zip_cb(
     const char* name,
     const uint8_t* data,
@@ -1116,6 +1189,107 @@ static int extract_full_zip_cb(
   DWORD dl = GetFullPathNameW(raw_dest, MAX_PATH, dest, NULL);
   if (bl == 0 || bl >= MAX_PATH || dl == 0 || dl >= MAX_PATH) return 0;
   if (_wcsnicmp(dest, canon_base, bl) != 0 || (dest[bl] != L'\\' && dest[bl] != L'\0')) return 0;
+  return write_entire_file_w(dest, data, data_len);
+}
+
+typedef struct {
+  const wchar_t* target_dir;
+  char top_root[128];
+  int single_root;
+  int seen_any;
+} PanStripZipCtx;
+
+static int strip_zip_inspect_cb(
+    const char* name,
+    const uint8_t* data,
+    size_t data_len,
+    size_t idx,
+    size_t total,
+    void* user) {
+  (void)data;
+  (void)data_len;
+  (void)idx;
+  (void)total;
+  PanStripZipCtx* ctx = (PanStripZipCtx*)user;
+  if (!is_safe_rel_path_a(name)) return 0;
+  const char* slash = strchr(name, '/');
+  if (!slash || slash == name) {
+    ctx->single_root = 0;
+    return 1;
+  }
+  size_t rlen = (size_t)(slash - name);
+  if (rlen >= sizeof(ctx->top_root)) {
+    ctx->single_root = 0;
+    return 1;
+  }
+  if (!ctx->seen_any) {
+    memcpy(ctx->top_root, name, rlen);
+    ctx->top_root[rlen] = '\0';
+    ctx->seen_any = 1;
+  } else if (ctx->single_root) {
+    if (strlen(ctx->top_root) != rlen || strncmp(ctx->top_root, name, rlen) != 0) {
+      ctx->single_root = 0;
+    }
+  }
+  return 1;
+}
+
+static int strip_zip_extract_cb(
+    const char* name,
+    const uint8_t* data,
+    size_t data_len,
+    size_t idx,
+    size_t total,
+    void* user) {
+  (void)idx;
+  (void)total;
+  PanStripZipCtx* ctx = (PanStripZipCtx*)user;
+  const char* rel = name;
+  if (ctx->single_root && ctx->top_root[0]) {
+    size_t rlen = strlen(ctx->top_root);
+    if (strncmp(name, ctx->top_root, rlen) == 0 && name[rlen] == '/') {
+      rel = name + rlen + 1;
+    }
+  }
+  if (!rel[0]) return 1;
+  return extract_full_zip_cb(rel, data, data_len, 0, 0, (void*)ctx->target_dir);
+}
+
+static int extract_zip_strip_root_w(const uint8_t* zbuf, size_t zlen, const wchar_t* target_dir) {
+  PanStripZipCtx ctx;
+  ZeroMemory(&ctx, sizeof(ctx));
+  ctx.target_dir = target_dir;
+  ctx.single_root = 1;
+  if (!pan_zip_extract_memory(zbuf, zlen, strip_zip_inspect_cb, &ctx)) return 0;
+  return pan_zip_extract_memory(zbuf, zlen, strip_zip_extract_cb, &ctx);
+}
+
+static int extract_installer_maven_cb(
+    const char* name,
+    const uint8_t* data,
+    size_t data_len,
+    size_t idx,
+    size_t total,
+    void* user) {
+  (void)idx;
+  (void)total;
+  const wchar_t* libs_dir = (const wchar_t*)user;
+  if (strncmp(name, "maven/", 6) != 0) return 1;
+  const char* rel = name + 6;
+  if (!rel[0] || rel[strlen(rel) - 1] == '/' || !is_safe_rel_path_a(rel)) return 1;
+  wchar_t wrel[512];
+  if (!utf8_to_wide(rel, wrel, 512)) return 1;
+  for (int i = 0; wrel[i]; i++) {
+    if (wrel[i] == L'/') wrel[i] = L'\\';
+  }
+  wchar_t raw_dest[MAX_PATH], canon_base[MAX_PATH], dest[MAX_PATH];
+  if (_snwprintf(raw_dest, MAX_PATH, L"%ls\\%ls", libs_dir, wrel) >= MAX_PATH) return 1;
+  raw_dest[MAX_PATH - 1] = L'\0';
+  DWORD bl = GetFullPathNameW(libs_dir, MAX_PATH, canon_base, NULL);
+  DWORD dl = GetFullPathNameW(raw_dest, MAX_PATH, dest, NULL);
+  if (bl == 0 || bl >= MAX_PATH || dl == 0 || dl >= MAX_PATH) return 1;
+  if (_wcsnicmp(dest, canon_base, bl) != 0 || (dest[bl] != L'\\' && dest[bl] != L'\0')) return 1;
+  if (file_exists_nonempty_w(dest)) return 1;
   return write_entire_file_w(dest, data, data_len);
 }
 
@@ -1348,12 +1522,19 @@ static int find_system_javaw(int req_major, const char* custom_path_utf8, wchar_
     wchar_t wcustom[MAX_PATH];
     if (utf8_to_wide(custom_path_utf8, wcustom, MAX_PATH) && file_exists_nonempty_w(wcustom)) {
       int m = probe_java_major(wcustom);
-      if (java_matches_req(m, req_major) || m == 0) {
+      if (java_matches_req(m, req_major)) {
         wcsncpy(out_path, wcustom, cap - 1);
         out_path[cap - 1] = L'\0';
         return 1;
       }
     }
+  }
+
+  if (g_mc.base_dir[0]) {
+    wchar_t pan_rt[MAX_PATH];
+    _snwprintf(pan_rt, MAX_PATH, L"%ls\\runtime", g_mc.base_dir);
+    pan_rt[MAX_PATH - 1] = L'\0';
+    if (find_matching_javaw_in_tree(pan_rt, req_major, 0, out_path, cap)) return 1;
   }
 
   wchar_t env_val[MAX_PATH] = {0};
@@ -1412,6 +1593,260 @@ static int find_system_javaw(int req_major, const char* custom_path_utf8, wchar_
   return 0;
 }
 
+typedef struct {
+  int major;
+  char source[32];
+  wchar_t path[MAX_PATH];
+} PanJavaEntry;
+
+static void add_java_entry_if_new(PanJavaEntry* list, int* cnt, int max_cnt, const wchar_t* exe_path, const char* source) {
+  if (!list || !cnt || *cnt >= max_cnt || !exe_path || !file_exists_nonempty_w(exe_path)) return;
+  for (int i = 0; i < *cnt; i++) {
+    if (_wcsicmp(list[i].path, exe_path) == 0) return;
+  }
+  int m = probe_java_major(exe_path);
+  if (m <= 0) return;
+  list[*cnt].major = m;
+  strncpy(list[*cnt].source, source ? source : "system", sizeof(list[*cnt].source) - 1);
+  list[*cnt].source[sizeof(list[*cnt].source) - 1] = '\0';
+  wcsncpy(list[*cnt].path, exe_path, MAX_PATH - 1);
+  list[*cnt].path[MAX_PATH - 1] = L'\0';
+  (*cnt)++;
+}
+
+static void scan_java_tree_entries(const wchar_t* dir, const char* source, int depth, PanJavaEntry* list, int* cnt, int max_cnt) {
+  if (!dir || !dir[0] || depth > 4 || *cnt >= max_cnt) return;
+  wchar_t cand[MAX_PATH];
+  _snwprintf(cand, MAX_PATH, L"%ls\\bin\\javaw.exe", dir);
+  cand[MAX_PATH - 1] = L'\0';
+  if (file_exists_nonempty_w(cand)) {
+    add_java_entry_if_new(list, cnt, max_cnt, cand, source);
+  }
+  _snwprintf(cand, MAX_PATH, L"%ls\\javaw.exe", dir);
+  cand[MAX_PATH - 1] = L'\0';
+  if (file_exists_nonempty_w(cand)) {
+    add_java_entry_if_new(list, cnt, max_cnt, cand, source);
+  }
+  wchar_t pattern[MAX_PATH];
+  _snwprintf(pattern, MAX_PATH, L"%ls\\*", dir);
+  pattern[MAX_PATH - 1] = L'\0';
+  WIN32_FIND_DATAW fd;
+  HANDLE h = FindFirstFileW(pattern, &fd);
+  if (h == INVALID_HANDLE_VALUE) return;
+  do {
+    if (*cnt >= max_cnt) break;
+    if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+    wchar_t sub[MAX_PATH];
+    _snwprintf(sub, MAX_PATH, L"%ls\\%ls", dir, fd.cFileName);
+    sub[MAX_PATH - 1] = L'\0';
+    scan_java_tree_entries(sub, source, depth + 1, list, cnt, max_cnt);
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+}
+
+static int collect_java_entries_w(PanJavaEntry* list, int max_cnt) {
+  int cnt = 0;
+  if (g_mc.base_dir[0]) {
+    wchar_t rt[MAX_PATH];
+    _snwprintf(rt, MAX_PATH, L"%ls\\runtime", g_mc.base_dir);
+    rt[MAX_PATH - 1] = L'\0';
+    scan_java_tree_entries(rt, "managed", 0, list, &cnt, max_cnt);
+  }
+  wchar_t env_val[MAX_PATH] = {0};
+  if (GetEnvironmentVariableW(L"JAVA_HOME", env_val, MAX_PATH) > 0) {
+    scan_java_tree_entries(env_val, "system", 0, list, &cnt, max_cnt);
+  }
+  const wchar_t* roots[2] = {NULL, NULL};
+  wchar_t pf[MAX_PATH] = {0}, pf86[MAX_PATH] = {0};
+  if (GetEnvironmentVariableW(L"ProgramFiles", pf, MAX_PATH) > 0) roots[0] = pf;
+  if (GetEnvironmentVariableW(L"ProgramFiles(x86)", pf86, MAX_PATH) > 0) roots[1] = pf86;
+  static const wchar_t* VENDORS[] = {
+    L"Eclipse Adoptium", L"Java", L"Microsoft", L"Zulu",
+    L"BellSoft", L"Amazon Corretto", L"SapMachine", NULL
+  };
+  for (int r = 0; r < 2; r++) {
+    if (!roots[r]) continue;
+    for (int v = 0; VENDORS[v]; v++) {
+      wchar_t vdir[MAX_PATH];
+      _snwprintf(vdir, MAX_PATH, L"%ls\\%ls", roots[r], VENDORS[v]);
+      vdir[MAX_PATH - 1] = L'\0';
+      scan_java_tree_entries(vdir, "system", 0, list, &cnt, max_cnt);
+    }
+  }
+  wchar_t localapp[MAX_PATH] = {0}, appdata[MAX_PATH] = {0};
+  if (GetEnvironmentVariableW(L"LOCALAPPDATA", localapp, MAX_PATH) > 0) {
+    wchar_t ad_dir[MAX_PATH];
+    _snwprintf(ad_dir, MAX_PATH, L"%ls\\Programs\\Eclipse Adoptium", localapp);
+    ad_dir[MAX_PATH - 1] = L'\0';
+    scan_java_tree_entries(ad_dir, "system", 0, list, &cnt, max_cnt);
+  }
+  if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
+    wchar_t mc_rt[MAX_PATH];
+    _snwprintf(mc_rt, MAX_PATH, L"%ls\\.minecraft\\runtime", appdata);
+    mc_rt[MAX_PATH - 1] = L'\0';
+    scan_java_tree_entries(mc_rt, "minecraft", 0, list, &cnt, max_cnt);
+  }
+  wchar_t path_hit[MAX_PATH] = {0};
+  if (SearchPathW(NULL, L"javaw.exe", NULL, MAX_PATH, path_hit, NULL) > 0) {
+    add_java_entry_if_new(list, &cnt, max_cnt, path_hit, "path");
+  }
+  return cnt;
+}
+
+static int required_java_for_mc_c(const char* mc_ver) {
+  if (!mc_ver || !mc_ver[0]) return 21;
+  if (g_mc.base_dir[0]) {
+    wchar_t wv[64], mp[MAX_PATH];
+    utf8_to_wide(mc_ver, wv, 64);
+    _snwprintf(mp, MAX_PATH, L"%ls\\versions\\%ls\\%ls.json", g_mc.base_dir, wv, wv);
+    mp[MAX_PATH - 1] = L'\0';
+    size_t jlen = 0;
+    uint8_t* jraw = read_entire_file_w(mp, &jlen);
+    if (jraw) {
+      PanJsonValue* mj = pan_json_parse((const char*)jraw, jlen);
+      free(jraw);
+      if (mj) {
+        int jm = (int)pan_json_num(pan_json_get(pan_json_get(mj, "javaVersion"), "majorVersion"), 0);
+        pan_json_free(mj);
+        if (jm > 0) {
+          return (jm >= 25) ? jm : (jm >= 21 ? 21 : (jm >= 17 ? 17 : 8));
+        }
+      }
+    }
+  }
+  if (isdigit((unsigned char)mc_ver[0]) && isdigit((unsigned char)mc_ver[1])) {
+    int first = (mc_ver[0] - '0') * 10 + (mc_ver[1] - '0');
+    if (first >= 26 && (mc_ver[2] == '.' || mc_ver[2] == 'w' || mc_ver[2] == '\0')) return 25;
+  }
+  if (strncmp(mc_ver, "1.", 2) == 0) {
+    int minor = atoi(mc_ver + 2);
+    int patch = 0;
+    const char* dot = strchr(mc_ver + 2, '.');
+    if (dot) patch = atoi(dot + 1);
+    if (minor >= 21 || (minor == 20 && patch >= 5)) return 21;
+    if (minor >= 17) return 17;
+    return 8;
+  }
+  return 21;
+}
+
+static int install_managed_java_w(
+    HINTERNET hSession,
+    int java_major,
+    const wchar_t* runtime_dir,
+    wchar_t* javaw_path,
+    size_t cap,
+    char* source_out,
+    size_t src_cap,
+    char* err_msg,
+    size_t err_cap,
+    int set_status) {
+  if (!hSession || !runtime_dir || !javaw_path) return 0;
+  ensure_dir_w(runtime_dir);
+  wchar_t jre_dir[MAX_PATH], jre_zip[MAX_PATH];
+  _snwprintf(jre_dir, MAX_PATH, L"%ls\\jre%d", runtime_dir, java_major);
+  jre_dir[MAX_PATH - 1] = L'\0';
+  _snwprintf(jre_zip, MAX_PATH, L"%ls\\jre%d.zip", runtime_dir, java_major);
+  jre_zip[MAX_PATH - 1] = L'\0';
+
+  if (find_matching_javaw_in_tree(jre_dir, java_major, 0, javaw_path, cap)) {
+    if (source_out && src_cap > 0) snprintf(source_out, src_cap, "managed");
+    return 1;
+  }
+
+  delete_tree_w(jre_dir);
+  DeleteFileW(jre_zip);
+
+  char url_cands[4][512];
+  const char* src_names[4] = {
+    "adoptium-jre",
+    "adoptium-jdk",
+    "adoptium-assets",
+    "azul-zulu"
+  };
+  int uc = 0;
+  snprintf(url_cands[uc++], 512,
+           "https://api.adoptium.net/v3/binary/latest/%d/ga/windows/x64/jre/hotspot/normal/eclipse",
+           java_major);
+  snprintf(url_cands[uc++], 512,
+           "https://api.adoptium.net/v3/binary/latest/%d/ga/windows/x64/jdk/hotspot/normal/eclipse",
+           java_major);
+  url_cands[uc][0] = '\0';
+  {
+    char assets_api[256];
+    snprintf(assets_api, sizeof(assets_api),
+             "https://api.adoptium.net/v3/assets/latest/%d/ga?architecture=x64&image_type=jre&os=windows&vendor=eclipse",
+             java_major);
+    char tmp_e[128] = {0};
+    PanJsonValue* arr = http_get_json(hSession, assets_api, tmp_e, sizeof(tmp_e));
+    if (arr && arr->type == PAN_JSON_ARRAY && arr->u.arr.count > 0) {
+      const char* dl = pan_json_str(
+          pan_json_get(pan_json_get(pan_json_get(arr->u.arr.items[0], "binary"), "package"), "link"),
+          NULL);
+      if (dl && dl[0]) {
+        snprintf(url_cands[uc++], 512, "%s", dl);
+      }
+    }
+    pan_json_free(arr);
+  }
+  {
+    char zulu_api[256];
+    snprintf(zulu_api, sizeof(zulu_api),
+             "https://api.azul.com/metadata/v1/zulu/packages/?java_version=%d&os=windows&arch=x86_64&archive_type=zip&java_package_type=jre&latest=true&release_status=ga",
+             java_major);
+    char tmp_e[128] = {0};
+    PanJsonValue* arr = http_get_json(hSession, zulu_api, tmp_e, sizeof(tmp_e));
+    if (arr && arr->type == PAN_JSON_ARRAY && arr->u.arr.count > 0) {
+      const char* dl = pan_json_str(pan_json_get(arr->u.arr.items[0], "download_url"), NULL);
+      if (dl && dl[0]) {
+        snprintf(url_cands[uc++], 512, "%s", dl);
+      }
+    }
+    pan_json_free(arr);
+  }
+
+  for (int i = 0; i < uc; i++) {
+    if (!url_cands[i][0]) continue;
+    if (set_status) {
+      set_pan_statusf("downloading", 16, "Descargando Java %d automáticamente (%s)...", java_major, src_names[i]);
+    }
+    DeleteFileW(jre_zip);
+    char dl_err[256] = {0};
+    if (!http_download_file(hSession, url_cands[i], jre_zip, NULL, dl_err, sizeof(dl_err))) {
+      DeleteFileW(jre_zip);
+      if (err_msg && dl_err[0]) snprintf(err_msg, err_cap, "%s", dl_err);
+      continue;
+    }
+
+    if (set_status) {
+      set_pan_statusf("downloading", 24, "Extrayendo Java %d en tu PC...", java_major);
+    }
+    delete_tree_w(jre_dir);
+    ensure_dir_w(jre_dir);
+    size_t zlen = 0;
+    uint8_t* zbuf = read_entire_file_w(jre_zip, &zlen);
+    int ex_ok = (zbuf && zlen > 0 && extract_zip_strip_root_w(zbuf, zlen, jre_dir));
+    free(zbuf);
+    DeleteFileW(jre_zip);
+
+    if (ex_ok && find_matching_javaw_in_tree(jre_dir, java_major, 0, javaw_path, cap)) {
+      if (source_out && src_cap > 0) snprintf(source_out, src_cap, "%s", src_names[i]);
+      return 1;
+    }
+    if (ex_ok && find_javaw_recursive(jre_dir, javaw_path, cap)) {
+      if (source_out && src_cap > 0) snprintf(source_out, src_cap, "%s", src_names[i]);
+      return 1;
+    }
+    delete_tree_w(jre_dir);
+  }
+
+  if (err_msg && !err_msg[0]) {
+    snprintf(err_msg, err_cap, "No se pudo descargar o instalar Java %d automáticamente.", java_major);
+  }
+  return 0;
+}
+
 /* =========================================================================
  * Mojang Rules & Maven Coordinates
  * ========================================================================= */
@@ -1463,6 +1898,12 @@ static int maven_coord_to_rel_path(const char* coord, char* out, size_t cap) {
   char tmp[512];
   strncpy(tmp, coord, sizeof(tmp) - 1);
   tmp[sizeof(tmp) - 1] = '\0';
+  const char* ext = "jar";
+  char* at = strchr(tmp, '@');
+  if (at) {
+    *at++ = '\0';
+    if (at[0]) ext = at;
+  }
   char* p1 = strchr(tmp, ':');
   if (!p1) return 0;
   *p1++ = '\0';
@@ -1479,9 +1920,9 @@ static int maven_coord_to_rel_path(const char* coord, char* out, size_t cap) {
     if (*g == '.') *g = '/';
   }
   if (cls && cls[0]) {
-    _snprintf(out, cap, "%s/%s/%s/%s-%s-%s.jar", tmp, p1, p2, p1, p2, cls);
+    _snprintf(out, cap, "%s/%s/%s/%s-%s-%s.%s", tmp, p1, p2, p1, p2, cls, ext);
   } else {
-    _snprintf(out, cap, "%s/%s/%s/%s-%s.jar", tmp, p1, p2, p1, p2);
+    _snprintf(out, cap, "%s/%s/%s/%s-%s.%s", tmp, p1, p2, p1, p2, ext);
   }
   out[cap - 1] = '\0';
   return 1;
@@ -2062,8 +2503,8 @@ static const char* canonical_modrinth_id(const char* key) {
   return key;
 }
 
-static void parse_semver_tuple_c(const char* v, int out[3], int* is_pre) {
-  out[0] = 0; out[1] = 0; out[2] = 0;
+static void parse_semver_tuple_c(const char* v, int out[4], int* is_pre) {
+  out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0;
   if (is_pre) *is_pre = 0;
   if (!v) return;
   int idx = 0;
@@ -2073,9 +2514,9 @@ static void parse_semver_tuple_c(const char* v, int out[3], int* is_pre) {
       if (is_pre) *is_pre = 1;
       break;
     }
-    if (isdigit((unsigned char)*p) && idx < 3) {
+    if (isdigit((unsigned char)*p) && idx < 4) {
       out[idx] = out[idx] * 10 + (*p - '0');
-    } else if (*p == '.' && idx < 3) {
+    } else if (*p == '.' && idx < 4) {
       idx++;
     }
     p++;
@@ -2083,18 +2524,24 @@ static void parse_semver_tuple_c(const char* v, int out[3], int* is_pre) {
 }
 
 static int compare_semver_desc_c(const char* a, const char* b) {
-  int ta[3], tb[3], pa = 0, pb = 0;
+  int ta[4], tb[4], pa = 0, pb = 0;
   parse_semver_tuple_c(a, ta, &pa);
   parse_semver_tuple_c(b, tb, &pb);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     if (tb[i] != ta[i]) return (tb[i] > ta[i]) ? 1 : -1;
   }
   if (pa != pb) return pa ? 1 : -1;
   return strcmp(b ? b : "", a ? a : "");
 }
 
+static int cmp_cstr_semver_desc(const void* a, const void* b) {
+  const char* sa = *(const char* const*)a;
+  const char* sb = *(const char* const*)b;
+  return compare_semver_desc_c(sa, sb);
+}
+
 static int is_fabric_at_least_c(const char* v, int mj, int mn, int pt) {
-  int t[3];
+  int t[4];
   parse_semver_tuple_c(v, t, NULL);
   if (t[0] != mj) return t[0] > mj;
   if (t[1] != mn) return t[1] > mn;
@@ -2127,13 +2574,30 @@ static int download_maven_lib(
   _snwprintf(dest, MAX_PATH, L"%ls\\%ls", libs_dir, wrel);
   dest[MAX_PATH - 1] = L'\0';
 
-  const char* repos[4] = {
+  if (file_exists_nonempty_w(dest)) {
+    int reuse = (!expected_sha1 || !expected_sha1[0]);
+    if (!reuse) {
+      char actual[41];
+      if (compute_file_sha1_hex(dest, actual) && _stricmp(actual, expected_sha1) == 0) reuse = 1;
+    }
+    if (reuse) {
+      char ga[256];
+      split_ga_key(name, ga, sizeof(ga));
+      cpmap_set(cp_map, ga, dest);
+      return 1;
+    }
+  }
+
+  const char* repos[7] = {
     (url_base && url_base[0]) ? url_base : NULL,
-    "https://maven.minecraftforge.net/",
     "https://libraries.minecraft.net/",
+    "https://maven.minecraftforge.net/",
+    "https://maven.neoforged.net/releases/",
+    "https://maven.fabricmc.net/",
+    "https://maven.quiltmc.org/repository/release/",
     "https://repo1.maven.org/maven2/"
   };
-  for (int r = 0; r < 4; r++) {
+  for (int r = 0; r < 7; r++) {
     if (!repos[r]) continue;
     char full_url[768];
     size_t blen = strlen(repos[r]);
@@ -2322,6 +2786,14 @@ static int run_jar_install_client(const wchar_t* java_exe, const wchar_t* jar_pa
     write_entire_file_w(prof_path, empty_prof, strlen(empty_prof));
   }
 
+  SECURITY_ATTRIBUTES sa;
+  ZeroMemory(&sa, sizeof(sa));
+  sa.nLength = sizeof(sa);
+  sa.bInheritHandle = TRUE;
+  HANDLE hRead = NULL, hWrite = NULL;
+  int has_pipe = CreatePipe(&hRead, &hWrite, &sa, 0);
+  if (has_pipe) SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
   wchar_t cmd[2048];
   _snwprintf(cmd, 2048, L"\"%ls\" -jar \"%ls\" --installClient \"%ls\"", java_exe, jar_path, base_dir);
   cmd[2047] = L'\0';
@@ -2331,11 +2803,37 @@ static int run_jar_install_client(const wchar_t* java_exe, const wchar_t* jar_pa
   ZeroMemory(&si, sizeof(si));
   ZeroMemory(&pi, sizeof(pi));
   si.cb = sizeof(si);
+  if (has_pipe) {
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = hWrite;
+    si.hStdError = hWrite;
+    si.hStdInput = INVALID_HANDLE_VALUE;
+  }
 
-  if (!CreateProcessW(java_exe, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, base_dir, &si, &pi)) {
+  if (!CreateProcessW(java_exe, cmd, NULL, NULL, has_pipe ? TRUE : FALSE, CREATE_NO_WINDOW, NULL, base_dir, &si, &pi)) {
+    if (hWrite) CloseHandle(hWrite);
+    if (hRead) CloseHandle(hRead);
     if (err_out) _snprintf(err_out, err_cap, "No se pudo ejecutar instalador Java (%lu).", GetLastError());
     return 0;
   }
+  if (hWrite) {
+    CloseHandle(hWrite);
+    hWrite = NULL;
+  }
+
+  char log_buf[2048] = {0};
+  DWORD log_len = 0;
+  if (has_pipe && hRead) {
+    DWORD rd = 0;
+    while (log_len + 1 < sizeof(log_buf) &&
+           ReadFile(hRead, log_buf + log_len, (DWORD)(sizeof(log_buf) - 1 - log_len), &rd, NULL) && rd > 0) {
+      log_len += rd;
+    }
+    log_buf[log_len] = '\0';
+    CloseHandle(hRead);
+    hRead = NULL;
+  }
+
   DWORD wr = WaitForSingleObject(pi.hProcess, 240000);
   DWORD exit_code = 1;
   if (wr == WAIT_OBJECT_0) {
@@ -2346,10 +2844,40 @@ static int run_jar_install_client(const wchar_t* java_exe, const wchar_t* jar_pa
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
   if (exit_code != 0) {
-    if (err_out) _snprintf(err_out, err_cap, "El instalador oficial devolvió error (código %lu).", (unsigned long)exit_code);
+    if (err_out) {
+      const char* tail = log_buf;
+      if (log_len > 360) tail = log_buf + (log_len - 360);
+      if (tail[0]) {
+        _snprintf(err_out, err_cap, "El instalador oficial devolvió error (código %lu): %s", (unsigned long)exit_code, tail);
+      } else {
+        _snprintf(err_out, err_cap, "El instalador oficial devolvió error (código %lu).", (unsigned long)exit_code);
+      }
+    }
     return 0;
   }
   return 1;
+}
+
+static int loader_has_missing_local_libs_w(const PanJsonValue* ljson, const wchar_t* libs_dir) {
+  if (!ljson || !libs_dir) return 1;
+  const PanJsonValue* libs = pan_json_get(ljson, "libraries");
+  if (!libs || libs->type != PAN_JSON_ARRAY) return 0;
+  for (size_t i = 0; i < libs->u.arr.count; i++) {
+    const PanJsonValue* lib = libs->u.arr.items[i];
+    if (!test_mojang_rules(pan_json_get(lib, "rules"))) continue;
+    const PanJsonValue* art = pan_json_get(pan_json_get(lib, "downloads"), "artifact");
+    const char* aurl = art ? pan_json_str(pan_json_get(art, "url"), "") : "";
+    const char* apath = art ? pan_json_str(pan_json_get(art, "path"), "") : "";
+    if (!aurl[0] && apath[0] && is_safe_rel_path_a(apath)) {
+      wchar_t wrel[MAX_PATH], dest[MAX_PATH];
+      utf8_to_wide(apath, wrel, MAX_PATH);
+      for (int k = 0; wrel[k]; k++) if (wrel[k] == L'/') wrel[k] = L'\\';
+      _snwprintf(dest, MAX_PATH, L"%ls\\%ls", libs_dir, wrel);
+      dest[MAX_PATH - 1] = L'\0';
+      if (!file_exists_nonempty_w(dest)) return 1;
+    }
+  }
+  return 0;
 }
 
 static void normalize_loader_name(const char* raw, char* out, size_t cap) {
@@ -2547,10 +3075,11 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     }
   }
 
-  /* 2. Java Runtime (use existing user/system Java >= req_java before Adoptium download) */
+  /* 2. Java Runtime (use existing user/system Java >= req_java before managed auto-install) */
   int req_java = 8;
   const PanJsonValue* jv = pan_json_get(mc_json, "javaVersion");
   if (jv) req_java = (int)pan_json_num(pan_json_get(jv, "majorVersion"), 8);
+  else req_java = required_java_for_mc_c(mc_ver);
   int java_major = (req_java >= 25) ? req_java : (req_java >= 21 ? 21 : (req_java >= 17 ? 17 : 8));
   const char* custom_java = pan_json_str(pan_json_get(req_json, "javaPath"), "");
 
@@ -2563,36 +3092,10 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       set_pan_statusf("downloading", 26, "Usando Java %d ya instalado en tu PC...", java_major);
     }
   }
-  if (!have_java && !find_javaw_recursive(jre_dir, javaw_path, MAX_PATH)) {
-    set_pan_statusf("downloading", 16, "Descargando Java %d (Eclipse Temurin JRE)...", java_major);
-    wchar_t jre_zip[MAX_PATH];
-    _snwprintf(jre_zip, MAX_PATH, L"%ls\\jre%d.zip", runtime_dir, java_major);
-    char jre_url[256], jdk_url[256];
-    snprintf(jre_url, sizeof(jre_url),
-             "https://api.adoptium.net/v3/binary/latest/%d/ga/windows/x64/jre/hotspot/normal/eclipse",
-             java_major);
-    snprintf(jdk_url, sizeof(jdk_url),
-             "https://api.adoptium.net/v3/binary/latest/%d/ga/windows/x64/jdk/hotspot/normal/eclipse",
-             java_major);
-    if (!http_download_file(hSession, jre_url, jre_zip, NULL, err_msg, sizeof(err_msg))) {
-      err_msg[0] = '\0';
-      if (!http_download_file(hSession, jdk_url, jre_zip, NULL, err_msg, sizeof(err_msg))) goto on_error;
-    }
-
-    set_pan_statusf("downloading", 24, "Extrayendo Java %d en tu PC...", java_major);
-    ensure_dir_w(jre_dir);
-    size_t zlen = 0;
-    uint8_t* zbuf = read_entire_file_w(jre_zip, &zlen);
-    if (!zbuf || !pan_zip_extract_memory(zbuf, zlen, extract_full_zip_cb, jre_dir)) {
-      free(zbuf);
-      snprintf(err_msg, sizeof(err_msg), "No se pudo extraer Java %d en AppData\\Local\\Pan-launcher\\runtime.", java_major);
-      goto on_error;
-    }
-    free(zbuf);
-    DeleteFileW(jre_zip);
-
-    if (!find_javaw_recursive(jre_dir, javaw_path, MAX_PATH)) {
-      snprintf(err_msg, sizeof(err_msg), "No se encontró javaw.exe tras instalar Java %d.", java_major);
+  if (!have_java) {
+    char src_used[32] = {0};
+    if (!install_managed_java_w(hSession, java_major, runtime_dir, javaw_path, MAX_PATH,
+                                src_used, sizeof(src_used), err_msg, sizeof(err_msg), 1)) {
       goto on_error;
     }
   }
@@ -2786,7 +3289,8 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     char lurl[256];
     snprintf(lurl, sizeof(lurl), "https://meta.fabricmc.net/v2/versions/loader/%s", mc_ver);
     char tmp_err[256] = {0};
-    PanJsonValue* loaders = http_get_json(hSession, lurl, tmp_err, sizeof(tmp_err));
+    DWORD http_status = 0;
+    PanJsonValue* loaders = http_get_json_status(hSession, lurl, &http_status, tmp_err, sizeof(tmp_err));
     const char* f_ver = NULL;
     if (loaders && loaders->type == PAN_JSON_ARRAY && loaders->u.arr.count > 0) {
       int need_j25 = (java_major >= 25);
@@ -2831,7 +3335,11 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     }
     if (!f_ver) {
       if (loaders) pan_json_free(loaders);
-      snprintf(err_msg, sizeof(err_msg), "Fabric no está disponible para Minecraft %s. Cambia a Vanilla o Forge.", mc_ver);
+      if (http_status == 400 || http_status == 404 || loaders != NULL) {
+        snprintf(err_msg, sizeof(err_msg), "Fabric no publica compilaciones oficiales para Minecraft %s. Cambia a Vanilla o Forge.", mc_ver);
+      } else {
+        snprintf(err_msg, sizeof(err_msg), "No se pudo consultar Fabric para Minecraft %s (%s).", mc_ver, tmp_err[0] ? tmp_err : "sin conexión");
+      }
       goto on_error;
     }
     char purl[320];
@@ -2849,7 +3357,8 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     char qurl[256];
     snprintf(qurl, sizeof(qurl), "https://meta.quiltmc.org/v3/versions/loader/%s", mc_ver);
     char tmp_err[256] = {0};
-    PanJsonValue* loaders = http_get_json(hSession, qurl, tmp_err, sizeof(tmp_err));
+    DWORD http_status = 0;
+    PanJsonValue* loaders = http_get_json_status(hSession, qurl, &http_status, tmp_err, sizeof(tmp_err));
     const char* q_ver = NULL;
     if (loaders && loaders->type == PAN_JSON_ARRAY && loaders->u.arr.count > 0) {
       if (req_loader_ver[0]) {
@@ -2859,16 +3368,26 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
         }
       }
       if (!q_ver) {
+        int best_stable = -1;
         for (size_t i = 0; i < loaders->u.arr.count; i++) {
           const char* v = pan_json_str(pan_json_get(pan_json_get(loaders->u.arr.items[i], "loader"), "version"), NULL);
-          if (v && !strstr(v, "-beta") && !strstr(v, "-alpha")) { q_ver = v; break; }
+          if (!v || !v[0]) continue;
+          int st = (!strstr(v, "-beta") && !strstr(v, "-alpha")) ? 1 : 0;
+          if (!q_ver || st > best_stable || (st == best_stable && compare_semver_desc_c(v, q_ver) < 0)) {
+            q_ver = v;
+            best_stable = st;
+          }
         }
       }
       if (!q_ver) q_ver = pan_json_str(pan_json_get(pan_json_get(loaders->u.arr.items[0], "loader"), "version"), NULL);
     }
     if (!q_ver) {
       if (loaders) pan_json_free(loaders);
-      snprintf(err_msg, sizeof(err_msg), "Quilt no está disponible para Minecraft %s. Cambia a Vanilla o Fabric.", mc_ver);
+      if (http_status == 400 || http_status == 404 || loaders != NULL) {
+        snprintf(err_msg, sizeof(err_msg), "Quilt no publica compilaciones oficiales para Minecraft %s. Cambia a Vanilla o Fabric.", mc_ver);
+      } else {
+        snprintf(err_msg, sizeof(err_msg), "No se pudo consultar Quilt para Minecraft %s (%s).", mc_ver, tmp_err[0] ? tmp_err : "sin conexión");
+      }
       goto on_error;
     }
     char purl[320];
@@ -2887,35 +3406,38 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     {
       char prefix[80];
       snprintf(prefix, sizeof(prefix), "%s-", mc_ver);
+      size_t plen = strlen(prefix);
       size_t xlen = 0;
       char* xml = http_get_text(hSession, "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml",
                                 &xlen, err_msg, sizeof(err_msg));
       if (!xml) goto on_error;
+      char* subs[512];
+      int scnt = 0;
       const char* p = xml;
-      char last_match[128] = {0};
       while ((p = strstr(p, "<version>")) != NULL) {
         p += 9;
         const char* end = strstr(p, "</version>");
         if (!end) break;
         size_t vlen = (size_t)(end - p);
-        if (vlen > 0 && vlen < sizeof(last_match)) {
-          char cand[128];
-          memcpy(cand, p, vlen);
-          cand[vlen] = '\0';
-          if (strncmp(cand, prefix, strlen(prefix)) == 0) {
-            const char* sub = cand + strlen(prefix);
-            if (req_loader_ver[0] && strncmp(sub, req_loader_ver, strlen(req_loader_ver)) == 0 &&
-                (sub[strlen(req_loader_ver)] == '\0' || sub[strlen(req_loader_ver)] == '-')) {
-              strcpy(forge_full, cand);
-              break;
-            }
-            strcpy(last_match, cand);
+        if (vlen > plen && vlen < 120 && strncmp(p, prefix, plen) == 0) {
+          char sub[120];
+          memcpy(sub, p + plen, vlen - plen);
+          sub[vlen - plen] = '\0';
+          if (req_loader_ver[0] && strncmp(sub, req_loader_ver, strlen(req_loader_ver)) == 0 &&
+              (sub[strlen(req_loader_ver)] == '\0' || sub[strlen(req_loader_ver)] == '-')) {
+            snprintf(forge_full, sizeof(forge_full), "%s-%s", mc_ver, sub);
+            break;
           }
+          if (scnt < 512) subs[scnt++] = xstrdup(sub);
         }
         p = end;
       }
+      if (!forge_full[0] && scnt > 0) {
+        qsort(subs, (size_t)scnt, sizeof(char*), cmp_cstr_semver_desc);
+        snprintf(forge_full, sizeof(forge_full), "%s-%s", mc_ver, subs[0]);
+      }
+      for (int i = 0; i < scnt; i++) free(subs[i]);
       free(xml);
-      if (!forge_full[0] && last_match[0]) strcpy(forge_full, last_match);
     }
     if (!forge_full[0]) {
       snprintf(err_msg, sizeof(err_msg), "Forge no publica versiones para Minecraft %s.", mc_ver);
@@ -2941,6 +3463,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     }
     PanInstallerInspect ins = {0};
     pan_zip_extract_memory(zbuf, zlen, inspect_forge_zip_cb, &ins);
+    pan_zip_extract_memory(zbuf, zlen, extract_installer_maven_cb, (void*)libs_dir);
     free(zbuf);
 
     wchar_t ljson_path[MAX_PATH] = {0};
@@ -2948,7 +3471,16 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       wchar_t w_vid[128];
       utf8_to_wide(ins.version_id, w_vid, 128);
       _snwprintf(ljson_path, MAX_PATH, L"%ls\\%ls\\%ls.json", versions_dir, w_vid, w_vid);
-      if (!file_exists_nonempty_w(ljson_path)) {
+      int need_install = !file_exists_nonempty_w(ljson_path);
+      if (!need_install) {
+        size_t lj_chk_len = 0;
+        uint8_t* lj_chk_raw = read_entire_file_w(ljson_path, &lj_chk_len);
+        PanJsonValue* lj_chk = lj_chk_raw ? pan_json_parse((const char*)lj_chk_raw, lj_chk_len) : NULL;
+        free(lj_chk_raw);
+        if (!lj_chk || loader_has_missing_local_libs_w(lj_chk, libs_dir)) need_install = 1;
+        pan_json_free(lj_chk);
+      }
+      if (need_install) {
         wchar_t java_exe[MAX_PATH];
         javaw_to_java_exe(javaw_path, java_exe, MAX_PATH);
         set_pan_statusf("downloading", 84, "Instalando Forge %s en tu PC (puede tardar 15-40 s)...", forge_full);
@@ -3025,8 +3557,9 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       char* xml = http_get_text(hSession, "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml",
                                 &xlen, err_msg, sizeof(err_msg));
       if (!xml) goto on_error;
+      char* cands[512];
+      int ccnt = 0;
       const char* p = xml;
-      char best_stable[96] = {0}, best_any[96] = {0};
       while ((p = strstr(p, "<version>")) != NULL) {
         p += 9;
         const char* end = strstr(p, "</version>");
@@ -3037,15 +3570,23 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           memcpy(cand, p, vlen);
           cand[vlen] = '\0';
           if (strncmp(cand, k1, strlen(k1)) == 0 || strncmp(cand, k2, strlen(k2)) == 0) {
-            strcpy(best_any, cand);
-            if (!strstr(cand, "-beta") && !strstr(cand, "-alpha")) strcpy(best_stable, cand);
+            if (ccnt < 512) cands[ccnt++] = xstrdup(cand);
           }
         }
         p = end;
       }
       free(xml);
-      if (best_stable[0]) strcpy(nf_ver, best_stable);
-      else if (best_any[0]) strcpy(nf_ver, best_any);
+      if (ccnt > 0) {
+        qsort(cands, (size_t)ccnt, sizeof(char*), cmp_cstr_semver_desc);
+        for (int i = 0; i < ccnt; i++) {
+          if (!strstr(cands[i], "-beta") && !strstr(cands[i], "-alpha")) {
+            strncpy(nf_ver, cands[i], sizeof(nf_ver) - 1);
+            break;
+          }
+        }
+        if (!nf_ver[0]) strncpy(nf_ver, cands[0], sizeof(nf_ver) - 1);
+        for (int i = 0; i < ccnt; i++) free(cands[i]);
+      }
     }
     if (!nf_ver[0]) {
       snprintf(err_msg, sizeof(err_msg), "NeoForge no publica versiones para Minecraft %s.", mc_ver);
@@ -3067,13 +3608,23 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     PanInstallerInspect ins = {0};
     if (zbuf) {
       pan_zip_extract_memory(zbuf, zlen, inspect_forge_zip_cb, &ins);
+      pan_zip_extract_memory(zbuf, zlen, extract_installer_maven_cb, (void*)libs_dir);
       free(zbuf);
     }
     if (!ins.version_id[0]) snprintf(ins.version_id, sizeof(ins.version_id), "neoforge-%s", nf_ver);
     wchar_t w_vid[128], ljson_path[MAX_PATH];
     utf8_to_wide(ins.version_id, w_vid, 128);
     _snwprintf(ljson_path, MAX_PATH, L"%ls\\%ls\\%ls.json", versions_dir, w_vid, w_vid);
-    if (!file_exists_nonempty_w(ljson_path)) {
+    int need_install = !file_exists_nonempty_w(ljson_path);
+    if (!need_install) {
+      size_t lj_chk_len = 0;
+      uint8_t* lj_chk_raw = read_entire_file_w(ljson_path, &lj_chk_len);
+      PanJsonValue* lj_chk = lj_chk_raw ? pan_json_parse((const char*)lj_chk_raw, lj_chk_len) : NULL;
+      free(lj_chk_raw);
+      if (!lj_chk || loader_has_missing_local_libs_w(lj_chk, libs_dir)) need_install = 1;
+      pan_json_free(lj_chk);
+    }
+    if (need_install) {
       wchar_t java_exe[MAX_PATH];
       javaw_to_java_exe(javaw_path, java_exe, MAX_PATH);
       set_pan_statusf("downloading", 84, "Instalando NeoForge %s en tu PC (puede tardar 15-40 s)...", nf_ver);
@@ -3555,7 +4106,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     strlist_add(&all_args, "-XX:G1NewSizePercent=20");
     strlist_add(&all_args, "-XX:G1ReservePercent=20");
     strlist_add(&all_args, "-XX:MaxGCPauseMillis=35");
-    strlist_add(&all_args, "-XX:G1HeapRegionSize=32M");
+    strlist_add(&all_args, ram_mb <= 2048 ? "-XX:G1HeapRegionSize=16M" : "-XX:G1HeapRegionSize=32M");
   }
 
   if (pan_json_bool(pan_json_get(req_json, "alwaysPreTouch"), 0) && !using_zgc) {
@@ -3720,12 +4271,13 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     str_replace_all(a, "${assets_index_name}", asset_id, b, sizeof(b));
     str_replace_all(b, "${auth_uuid}", player_uuid, a, sizeof(a));
     str_replace_all(a, "${auth_access_token}", "0", b, sizeof(b));
-    str_replace_all(b, "${clientid}", "0", a, sizeof(a));
-    str_replace_all(a, "${auth_xuid}", "0", b, sizeof(b));
-    str_replace_all(b, "${user_type}", "legacy", a, sizeof(a));
-    str_replace_all(a, "${version_type}", "Pan-Launcher", b, sizeof(b));
-    str_replace_all(b, "${user_properties}", "{}", a, sizeof(a));
-    strlist_add(&all_args, a);
+    str_replace_all(b, "${auth_session}", "0", a, sizeof(a));
+    str_replace_all(a, "${clientid}", "0", b, sizeof(b));
+    str_replace_all(b, "${auth_xuid}", "0", a, sizeof(a));
+    str_replace_all(a, "${user_type}", "legacy", b, sizeof(b));
+    str_replace_all(b, "${version_type}", "Pan-Launcher", a, sizeof(a));
+    str_replace_all(a, "${user_properties}", "{}", b, sizeof(b));
+    strlist_add(&all_args, b);
   }
   strlist_free(&raw_tokens);
 
@@ -3968,13 +4520,17 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
 
   HINTERNET hSession = create_winhttp_session();
   if (!hSession) {
-    _snprintf(out_buf, out_cap, "{\"items\":[],\"loader\":\"%s\",\"gameVersion\":\"%s\",\"stale\":true}", esc_ld, esc_gv);
+    _snprintf(out_buf, out_cap,
+              "{\"items\":[],\"loader\":\"%s\",\"gameVersion\":\"%s\",\"stale\":true,\"supported\":false,\"warning\":\"Sin acceso a WinHTTP para consultar el catálogo oficial.\"}",
+              esc_ld, esc_gv);
     return 0;
   }
 
   size_t pos = (size_t)_snprintf(out_buf, out_cap, "{\"items\":[");
   int count = 0;
   int ok = 0;
+  int supported = 0;
+  char warning[256] = {0};
   char tmp_err[128] = {0};
 
   if (strcmp(low, "fabric") == 0 || strcmp(low, "quilt") == 0) {
@@ -3984,7 +4540,8 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
     } else {
       snprintf(url, sizeof(url), "https://meta.quiltmc.org/v3/versions/loader/%s", gv);
     }
-    PanJsonValue* arr = http_get_json(hSession, url, tmp_err, sizeof(tmp_err));
+    DWORD sc = 0;
+    PanJsonValue* arr = http_get_json_status(hSession, url, &sc, tmp_err, sizeof(tmp_err));
     if (arr && arr->type == PAN_JSON_ARRAY) {
       ok = 1;
       int want_stable_pass = (strcmp(low, "fabric") == 0) ? 1 : 0;
@@ -4023,18 +4580,32 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
           count++;
         }
       }
+      supported = (count > 0);
+      if (!supported) {
+        snprintf(warning, sizeof(warning), "%s no publica compilaciones oficiales para Minecraft %s.",
+                 strcmp(low, "fabric") == 0 ? "Fabric" : "Quilt", gv);
+      }
+    } else if (sc == 400 || sc == 404) {
+      ok = 1;
+      supported = 0;
+      snprintf(warning, sizeof(warning), "%s no publica compilaciones oficiales para Minecraft %s.",
+               strcmp(low, "fabric") == 0 ? "Fabric" : "Quilt", gv);
+    } else {
+      snprintf(warning, sizeof(warning), "No se pudo conectar al catálogo oficial de %s (%s).",
+               strcmp(low, "fabric") == 0 ? "Fabric" : "Quilt", tmp_err[0] ? tmp_err : "sin respuesta");
     }
     pan_json_free(arr);
   } else if (strcmp(low, "forge") == 0) {
     size_t xlen = 0;
-    char* xml = http_get_text(hSession, "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml",
-                              &xlen, tmp_err, sizeof(tmp_err));
+    DWORD sc = 0;
+    char* xml = http_get_text_status(hSession, "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml",
+                                     &xlen, &sc, tmp_err, sizeof(tmp_err));
     if (xml) {
       ok = 1;
       char prefix[80];
       snprintf(prefix, sizeof(prefix), "%s-", gv);
       size_t plen = strlen(prefix);
-      char* matches[128];
+      char* matches[512];
       int mcnt = 0;
       const char* p = xml;
       while ((p = strstr(p, "<version>")) != NULL) {
@@ -4046,34 +4617,43 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
           char sub[120];
           memcpy(sub, p + plen, vlen - plen);
           sub[vlen - plen] = '\0';
-          if (mcnt < 128) matches[mcnt++] = xstrdup(sub);
+          if (mcnt < 512) matches[mcnt++] = xstrdup(sub);
         }
         p = end;
       }
-      for (int i = mcnt - 1; i >= 0 && count < 60 && pos + 256 < out_cap; i--) {
+      if (mcnt > 0) qsort(matches, (size_t)mcnt, sizeof(char*), cmp_cstr_semver_desc);
+      for (int i = 0; i < mcnt && count < 60 && pos + 256 < out_cap; i++) {
         if (!matches[i]) continue;
         char ev[128];
         sanitize_json_str(matches[i], ev, sizeof(ev));
         pos += (size_t)_snprintf(
             out_buf + pos, out_cap - pos,
             "%s{\"id\":\"%s\",\"label\":\"%s\",\"stable\":%s}",
-            count > 0 ? "," : "", ev, ev, (i == mcnt - 1) ? "true" : "false");
+            count > 0 ? "," : "", ev, ev, (i == 0) ? "true" : "false");
         count++;
       }
       for (int i = 0; i < mcnt; i++) free(matches[i]);
       free(xml);
+      supported = (count > 0);
+      if (!supported) {
+        snprintf(warning, sizeof(warning), "Forge no publica compilaciones oficiales para Minecraft %s.", gv);
+      }
+    } else {
+      snprintf(warning, sizeof(warning), "No se pudo conectar al catálogo oficial de Forge (%s).",
+               tmp_err[0] ? tmp_err : "sin respuesta");
     }
   } else if (strcmp(low, "neoforge") == 0) {
     size_t xlen = 0;
-    char* xml = http_get_text(hSession, "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml",
-                              &xlen, tmp_err, sizeof(tmp_err));
+    DWORD sc = 0;
+    char* xml = http_get_text_status(hSession, "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml",
+                                     &xlen, &sc, tmp_err, sizeof(tmp_err));
     if (xml) {
       ok = 1;
       char k1[64], k2[64];
       if (strncmp(gv, "1.", 2) == 0) snprintf(k1, sizeof(k1), "%s.", gv + 2);
       else snprintf(k1, sizeof(k1), "%s.", gv);
       snprintf(k2, sizeof(k2), "%s.", gv);
-      char* matches[128];
+      char* matches[512];
       int mcnt = 0;
       const char* p = xml;
       while ((p = strstr(p, "<version>")) != NULL) {
@@ -4086,12 +4666,13 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
           memcpy(cand, p, vlen);
           cand[vlen] = '\0';
           if (strncmp(cand, k1, strlen(k1)) == 0 || strncmp(cand, k2, strlen(k2)) == 0) {
-            if (mcnt < 128) matches[mcnt++] = xstrdup(cand);
+            if (mcnt < 512) matches[mcnt++] = xstrdup(cand);
           }
         }
         p = end;
       }
-      for (int i = mcnt - 1; i >= 0 && count < 60 && pos + 256 < out_cap; i--) {
+      if (mcnt > 0) qsort(matches, (size_t)mcnt, sizeof(char*), cmp_cstr_semver_desc);
+      for (int i = 0; i < mcnt && count < 60 && pos + 256 < out_cap; i++) {
         if (!matches[i]) continue;
         int stable = !strstr(matches[i], "-beta") && !strstr(matches[i], "-alpha");
         char ev[128];
@@ -4104,15 +4685,110 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
       }
       for (int i = 0; i < mcnt; i++) free(matches[i]);
       free(xml);
+      supported = (count > 0);
+      if (!supported) {
+        snprintf(warning, sizeof(warning), "NeoForge no publica compilaciones oficiales para Minecraft %s.", gv);
+      }
+    } else {
+      snprintf(warning, sizeof(warning), "No se pudo conectar al catálogo oficial de NeoForge (%s).",
+               tmp_err[0] ? tmp_err : "sin respuesta");
     }
   }
 
   WinHttpCloseHandle(hSession);
+  char esc_warn[512] = {0};
+  sanitize_json_str(warning, esc_warn, sizeof(esc_warn));
   _snprintf(out_buf + pos, out_cap - pos,
-            "],\"loader\":\"%s\",\"gameVersion\":\"%s\",\"stale\":%s,\"source\":\"native-host\"}",
-            esc_ld, esc_gv, ok ? "false" : "true");
+            "],\"loader\":\"%s\",\"gameVersion\":\"%s\",\"stale\":%s,\"supported\":%s,\"source\":\"native-host\",\"warning\":%s%s%s}",
+            esc_ld, esc_gv, ok ? "false" : "true", supported ? "true" : "false",
+            esc_warn[0] ? "\"" : "null", esc_warn[0] ? esc_warn : "", esc_warn[0] ? "\"" : "");
   out_buf[out_cap - 1] = '\0';
   return ok;
+}
+
+int pan_mc_list_java_json(const char* mc_ver, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return 0;
+  int req_major = required_java_for_mc_c(mc_ver);
+  PanJavaEntry entries[32];
+  int cnt = collect_java_entries_w(entries, 32);
+
+  int sel_idx = -1;
+  for (int i = 0; i < cnt; i++) {
+    if (java_matches_req(entries[i].major, req_major)) {
+      if (sel_idx < 0 || entries[i].major == req_major) {
+        sel_idx = i;
+        if (entries[i].major == req_major && strcmp(entries[i].source, "managed") == 0) break;
+      }
+    }
+  }
+
+  size_t pos = (size_t)_snprintf(out_buf, out_cap,
+                                 "{\"ok\":true,\"requiredMajor\":%d,\"installed\":%s,\"installations\":[",
+                                 req_major, (sel_idx >= 0) ? "true" : "false");
+  for (int i = 0; i < cnt && pos + 640 < out_cap; i++) {
+    char p_u8[MAX_PATH * 3] = {0};
+    char ep[MAX_PATH * 3] = {0}, esrc[64] = {0};
+    wide_to_utf8(entries[i].path, p_u8, sizeof(p_u8));
+    sanitize_json_str(p_u8, ep, sizeof(ep));
+    sanitize_json_str(entries[i].source, esrc, sizeof(esrc));
+    pos += (size_t)_snprintf(out_buf + pos, out_cap - pos,
+                             "%s{\"major\":%d,\"path\":\"%s\",\"source\":\"%s\"}",
+                             i > 0 ? "," : "", entries[i].major, ep, esrc);
+  }
+  if (sel_idx >= 0 && pos + 640 < out_cap) {
+    char p_u8[MAX_PATH * 3] = {0};
+    char ep[MAX_PATH * 3] = {0}, esrc[64] = {0};
+    wide_to_utf8(entries[sel_idx].path, p_u8, sizeof(p_u8));
+    sanitize_json_str(p_u8, ep, sizeof(ep));
+    sanitize_json_str(entries[sel_idx].source, esrc, sizeof(esrc));
+    _snprintf(out_buf + pos, out_cap - pos,
+              "],\"selected\":{\"major\":%d,\"path\":\"%s\",\"source\":\"%s\"}}",
+              entries[sel_idx].major, ep, esrc);
+  } else {
+    _snprintf(out_buf + pos, out_cap - pos, "],\"selected\":null}");
+  }
+  out_buf[out_cap - 1] = '\0';
+  return 1;
+}
+
+int pan_mc_install_java(int req_major, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return 0;
+  int java_major = (req_major >= 25) ? req_major : (req_major >= 21 ? 21 : (req_major >= 17 ? 17 : 8));
+  if (!g_mc.base_dir[0]) {
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"Motor no inicializado\"}");
+    return 0;
+  }
+  HINTERNET hSession = create_winhttp_session();
+  if (!hSession) {
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"No se pudo inicializar WinHTTP\"}");
+    return 0;
+  }
+  wchar_t runtime_dir[MAX_PATH], javaw_path[MAX_PATH];
+  _snwprintf(runtime_dir, MAX_PATH, L"%ls\\runtime", g_mc.base_dir);
+  runtime_dir[MAX_PATH - 1] = L'\0';
+  char src_used[32] = {0};
+  char err_msg[512] = {0};
+  int ok = install_managed_java_w(hSession, java_major, runtime_dir, javaw_path, MAX_PATH,
+                                  src_used, sizeof(src_used), err_msg, sizeof(err_msg), 0);
+  WinHttpCloseHandle(hSession);
+  if (!ok) {
+    char e_err[1024] = {0};
+    sanitize_json_str(err_msg[0] ? err_msg : "No se pudo instalar Java", e_err, sizeof(e_err));
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"%s\"}", e_err);
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+  int found_major = probe_java_major(javaw_path);
+  if (found_major <= 0) found_major = java_major;
+  char p_u8[MAX_PATH * 3] = {0}, ep[MAX_PATH * 3] = {0}, esrc[64] = {0};
+  wide_to_utf8(javaw_path, p_u8, sizeof(p_u8));
+  sanitize_json_str(p_u8, ep, sizeof(ep));
+  sanitize_json_str(src_used[0] ? src_used : "managed", esrc, sizeof(esrc));
+  _snprintf(out_buf, out_cap,
+            "{\"ok\":true,\"installed\":true,\"requiredMajor\":%d,\"selected\":{\"major\":%d,\"path\":\"%s\",\"source\":\"%s\"}}",
+            java_major, found_major, ep, esrc);
+  out_buf[out_cap - 1] = '\0';
+  return 1;
 }
 
 int pan_mc_apply_options_now(const char* req_json_str, size_t req_len, char* err_out, size_t err_cap) {
