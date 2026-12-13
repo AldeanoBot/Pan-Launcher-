@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "package": "com.panlauncher.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "client": [
+    "ParticleManagerMixin",
+    "EntityRenderDispatcherMixin",
+    "BlockEntityRenderDispatcherMixin",
+    "InactivityFpsLimiterMixin"
+  ]
+}

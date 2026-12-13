@@ -1,0 +1,8 @@
+{
+  "category.panclient.general": "Pan Client FPS",
+  "key.panclient.open_menu": "Abrir menú de Pan Client",
+  "screen.panclient.title": "Pan Client · Optimizador Ultra FPS",
+  "screen.panclient.keybind": "Tecla del menú: %s",
+  "screen.panclient.press_key": "Pulsa una tecla (ESC cancela)...",
+  "screen.panclient.reset_shift": "Usar Shift Izq."
+}

@@ -40,9 +40,9 @@
       .trim()
       .replace(/^mc/i, '')
       .replace(/[-+].*$/, '');
-    const m = cleaned.match(/^(\d+)\.(\d+)(?:\.(\d+))?$/);
+    const m = cleaned.match(/^(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/);
     if (!m) return null;
-    return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+    return [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)];
   }
 
   function compareMcTuples(a, b) {
@@ -275,6 +275,17 @@
     return str || null;
   }
 
+  function parseMinJavaFromSpec(raw) {
+    const str = formatSpec(raw);
+    if (!str) return null;
+    const gtMatch = str.match(/>=\s*(\d{1,2})/);
+    if (gtMatch) return Number(gtMatch[1]);
+    const strictGt = str.match(/>\s*(\d{1,2})/);
+    if (strictGt) return Number(strictGt[1]) + 1;
+    const exact = str.match(/\b(\d{1,2})\b/);
+    return exact ? Number(exact[1]) : null;
+  }
+
   function extractModMetadataFromEntries(entries) {
     const filename = sanitizeJarFilename(entries && entries.filename);
     const hints = inferModHintsFromFilename(filename);
@@ -285,6 +296,8 @@
     let version = '';
     let description = '';
     let mcVersionSpec = null;
+    let loaderVersionSpec = null;
+    let minJavaMajor = null;
     let source = 'filename';
 
     if (entries && entries.fabricJson) {
@@ -295,6 +308,8 @@
         version = String(f.version || '');
         description = typeof f.description === 'string' ? f.description : '';
         mcVersionSpec = formatSpec(f.depends && f.depends.minecraft);
+        loaderVersionSpec = formatSpec(f.depends && (f.depends.fabricloader || f.depends['fabric-loader']));
+        minJavaMajor = parseMinJavaFromSpec(f.depends && f.depends.java);
         loaderSet.add('fabric');
         source = 'fabric';
       } catch {
@@ -311,9 +326,15 @@
         if (!name) name = String(meta.name || ql.id || '');
         if (!version) version = String(ql.version || '');
         if (!description && typeof meta.description === 'string') description = meta.description;
-        if (!mcVersionSpec && Array.isArray(ql.depends)) {
-          const mcDep = ql.depends.find((d) => d && typeof d === 'object' && d.id === 'minecraft');
-          if (mcDep && mcDep.versions) mcVersionSpec = formatSpec(mcDep.versions);
+        if (Array.isArray(ql.depends)) {
+          if (!mcVersionSpec) {
+            const mcDep = ql.depends.find((d) => d && typeof d === 'object' && d.id === 'minecraft');
+            if (mcDep && mcDep.versions) mcVersionSpec = formatSpec(mcDep.versions);
+          }
+          if (!minJavaMajor) {
+            const jDep = ql.depends.find((d) => d && typeof d === 'object' && d.id === 'java');
+            if (jDep && jDep.versions) minJavaMajor = parseMinJavaFromSpec(jDep.versions);
+          }
         }
         loaderSet.add('quilt');
         if (source === 'filename') source = 'quilt';
@@ -380,6 +401,8 @@
       description: String(description || '').slice(0, 180),
       loaders,
       mcVersionSpec,
+      loaderVersionSpec,
+      minJavaMajor,
       source
     };
   }

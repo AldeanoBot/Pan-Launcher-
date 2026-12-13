@@ -1,0 +1,67 @@
+name: Build Pan Client Mod & Native Hosts
+
+on:
+  push:
+    paths:
+      - 'pan-client-mod/**'
+      - 'src/native/**'
+      - 'src/utils/**'
+      - '.github/workflows/build-pan-client-and-native.yml'
+  workflow_dispatch:
+
+jobs:
+  test-launcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx tsx --test src/utils/*.test.ts
+      - run: npm run build
+
+  build-pan-client-mod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build Pan Client Fabric Jar
+        working-directory: pan-client-mod
+        run: gradle build --no-daemon
+      - name: Stage pan-client.jar into assets/mods
+        run: |
+          mkdir -p assets/mods
+          JAR_PATH=$(ls pan-client-mod/build/libs/pan-client-*.jar | grep -v sources | head -n1)
+          cp "$JAR_PATH" assets/mods/pan-client.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pan-client-jar
+          path: assets/mods/pan-client.jar
+
+  build-windows-native-hosts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 & icon tools
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 imagemagick
+      - name: Compile pan-host.exe & pan-stub.exe
+        run: |
+          mkdir -p native
+          convert assets/pan-logo.png -resize 256x256 native/pan.ico
+          echo '1 ICON "native/pan.ico"' > native/pan.rc
+          x86_64-w64-mingw32-windres native/pan.rc -O coff -o native/pan.res
+          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_stub.c native/pan.res -o native/pan-stub.exe
+          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_host.c src/native/pan_mc.c src/native/pan_json.c src/native/pan_win32_webview2_host.c native/pan.res -lwinhttp -lshell32 -lole32 -luuid -ladvapi32 -lgdi32 -luser32 -lcomdlg32 -lshlwapi -lcrypt32 -o native/pan-host.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pan-windows-native-binaries
+          path: |
+            native/pan-host.exe
+            native/pan-stub.exe

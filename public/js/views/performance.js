@@ -21,6 +21,16 @@
     return t('perf.tier.mid');
   }
 
+  function keyDisplayLabel(panClient, presets) {
+    const code = Number(panClient && panClient.menuKeyCode) || 340;
+    const found = (presets || []).find((p) => p.code === code);
+    if (found) {
+      return code === 340 ? t('panClient.keyLeftShift') : found.label;
+    }
+    const rawName = String((panClient && panClient.menuKeyName) || '').replace(/^key\.keyboard\./i, '').replace(/\./g, ' ');
+    return rawName ? `${rawName.toUpperCase()} (GLFW ${code})` : `GLFW ${code}`;
+  }
+
   Nexus.views.performance = function (state) {
     const engine = Nexus.perfEngine;
     if (!engine) {
@@ -37,6 +47,7 @@
       video,
       jvm,
       network,
+      panClient,
       mods,
       estimate,
       warnings,
@@ -44,12 +55,15 @@
       optionsTxt
     } = evaluated;
     const presets = Object.values(engine.PRESETS);
+    const keyPresets = engine.PAN_CLIENT_KEY_PRESETS || [];
     const activeVersion = (state.config && state.config.launch && state.config.launch.versionId) || '1.21.4';
     const ramMb = Number(state.config && state.config.launch && state.config.launch.ramMb) || 4096;
     const gainSign = estimate.fpsGainPercent >= 0 ? '+' : '';
     const ramText = device && device.ramGb !== null
       ? `${device.ramGb} GB${device.ramCappedByBrowser ? t('perf.devRamCap') : ''}`
       : t('perf.devNotExposed');
+    const isCapturingKey = Boolean(state.ui && state.ui.capturingPanClientKey);
+    const currentKeyLabel = keyDisplayLabel(panClient, keyPresets);
 
     const tierModes = ['auto', 'low', 'mid', 'high'];
     const gcIds = ['ZGC', 'G1GC', 'Shenandoah'];
@@ -163,6 +177,124 @@
           </div>
         </section>
 
+        <section class="panel pan-client-panel" id="pan-client-panel">
+          <div class="panel-head">
+            <div>
+              <h3>${escapeHtml(t('panClient.title'))}</h3>
+              <p>${escapeHtml(t('panClient.sub'))}</p>
+            </div>
+            <label class="pan-client-master-toggle">
+              <input type="checkbox" class="pan-client-flag" data-pan-flag="enabled"${panClient.enabled ? ' checked' : ''}>
+              <span class="badge ${panClient.enabled ? 'badge-release' : ''}">${escapeHtml(panClient.enabled ? t('panClient.activeBadge') : t('panClient.disabledBadge'))}</span>
+            </label>
+          </div>
+
+          <div class="pan-client-keybind-box">
+            <div class="pan-client-keybind-info">
+              <strong>${escapeHtml(t('panClient.keyLabel'))}</strong>
+              <small>${escapeHtml(t('panClient.keyHint'))}</small>
+            </div>
+            <div class="pan-client-keybind-controls">
+              <span class="badge badge-historical pan-key-chip">${escapeHtml(currentKeyLabel)}</span>
+              <button type="button"
+                      class="btn btn-sm ${isCapturingKey ? 'btn-primary' : 'btn-outline-accent'}"
+                      id="pan-client-capture-btn"
+                      data-action="pan-client-capture-key">
+                ${escapeHtml(isCapturingKey ? t('panClient.keyPressAny') : t('panClient.keyCaptureBtn'))}
+              </button>
+            </div>
+          </div>
+
+          <div class="pan-key-preset-row" role="group" aria-label="${escapeHtml(t('panClient.keyPresetsAria'))}">
+            ${keyPresets.map((kp) => {
+              const isSelected = Number(panClient.menuKeyCode) === kp.code;
+              const label = kp.code === 340 ? t('panClient.keyLeftShift') : kp.label;
+              return `
+                <button type="button"
+                        class="btn btn-xs${isSelected ? ' btn-primary' : ''}"
+                        data-action="pan-client-set-key"
+                        data-key-code="${kp.code}"
+                        data-key-id="${escapeHtml(kp.id)}">
+                  ${escapeHtml(label)}
+                </button>`;
+            }).join('')}
+          </div>
+
+          <div class="two-columns pan-client-grid">
+            <div class="form-stack">
+              <div class="perf-slider-group">
+                <div class="perf-slider-head">
+                  <label for="pan-particle-density">${escapeHtml(t('panClient.particleDensity'))}</label>
+                  <strong class="tabular" id="pan-particle-val">${escapeHtml(String(panClient.particleDensityPercent))}%</strong>
+                </div>
+                <input type="range" id="pan-particle-density" class="pan-client-range" data-pan-field="particleDensityPercent" min="10" max="100" step="5" value="${panClient.particleDensityPercent}">
+              </div>
+
+              <div class="perf-slider-group">
+                <div class="perf-slider-head">
+                  <label for="pan-entity-distance">${escapeHtml(t('panClient.entityMaxDist'))}</label>
+                  <strong class="tabular" id="pan-entity-dist-val">${escapeHtml(String(panClient.entityMaxDistance))} m</strong>
+                </div>
+                <input type="range" id="pan-entity-distance" class="pan-client-range" data-pan-field="entityMaxDistance" min="24" max="128" step="4" value="${panClient.entityMaxDistance}">
+              </div>
+
+              <div class="perf-slider-group">
+                <div class="perf-slider-head">
+                  <label for="pan-block-entity-distance">${escapeHtml(t('panClient.blockEntityMaxDist'))}</label>
+                  <strong class="tabular" id="pan-block-entity-val">${escapeHtml(String(panClient.blockEntityMaxDistance))} m</strong>
+                </div>
+                <input type="range" id="pan-block-entity-distance" class="pan-client-range" data-pan-field="blockEntityMaxDistance" min="20" max="96" step="4" value="${panClient.blockEntityMaxDistance}">
+              </div>
+
+              <div class="perf-slider-group">
+                <div class="perf-slider-head">
+                  <label for="pan-unfocused-fps">${escapeHtml(t('panClient.unfocusedFps'))}</label>
+                  <strong class="tabular" id="pan-unfocused-val">${panClient.unfocusedFpsCap === 0 ? escapeHtml(t('panClient.noCap')) : `${escapeHtml(String(panClient.unfocusedFpsCap))} FPS`}</strong>
+                </div>
+                <input type="range" id="pan-unfocused-fps" class="pan-client-range" data-pan-field="unfocusedFpsCap" min="0" max="60" step="5" value="${panClient.unfocusedFpsCap}">
+              </div>
+            </div>
+
+            <div class="perf-toggles">
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.particleCulling'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.particleCullingSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="particleCulling"${panClient.particleCulling ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.entityCulling'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.entityCullingSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="entityCulling"${panClient.entityCulling ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.fastHud'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.fastHudSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="fastHudBatching"${panClient.fastHudBatching ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.fpsHud'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.fpsHudSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="showFpsHud"${panClient.showFpsHud ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.toggleSprint'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.toggleSprintSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="toggleSprint"${panClient.toggleSprint ? ' checked' : ''}>
+              </label>
+            </div>
+          </div>
+        </section>
+
         <section class="two-columns">
           <div class="panel">
             <div class="panel-head">
@@ -170,7 +302,11 @@
                 <h3>${escapeHtml(t('perf.videoTitle'))}</h3>
                 <p>${escapeHtml(t('perf.videoSub'))}</p>
               </div>
+              <button type="button" class="btn btn-xs btn-outline-accent" data-action="perf-apply-options-now">
+                ${escapeHtml(t('perf.applyOptionsNow'))}
+              </button>
             </div>
+            <p class="field-hint perf-preserve-hint">${escapeHtml(t('perf.optionsPreserveHint'))}</p>
             <div class="form-stack">
               <div class="perf-slider-group">
                 <div class="perf-slider-head">

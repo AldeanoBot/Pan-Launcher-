@@ -641,6 +641,18 @@ static void sync_mc_state_back_w(const wchar_t* instance_dir, const wchar_t* sha
       sync_dir_recursive_newer_w(isub, ssub);
     }
   }
+  {
+    wchar_t scfg[MAX_PATH], icfg[MAX_PATH], scfg_dir[MAX_PATH];
+    _snwprintf(scfg_dir, MAX_PATH, L"%ls\\config", shared_dir);
+    ensure_dir_w(scfg_dir);
+    _snwprintf(scfg, MAX_PATH, L"%ls\\pan-client.json", scfg_dir);
+    _snwprintf(icfg, MAX_PATH, L"%ls\\config\\pan-client.json", instance_dir);
+    uint64_t i_mt = file_mtime_u64_w(icfg);
+    uint64_t s_mt = file_mtime_u64_w(scfg);
+    if (i_mt > 0 && i_mt >= s_mt) {
+      copy_file_w_safe(icfg, scfg);
+    }
+  }
 }
 
 /* =========================================================================
@@ -915,6 +927,18 @@ static int http_download_file(
   for (int attempt = 1; attempt <= 2; attempt++) {
     char local_err[256] = {0};
     if (http_fetch_once(hSession, url, dest_file, NULL, NULL, local_err, sizeof(local_err))) {
+      if (expected_sha1 && expected_sha1[0]) {
+        char actual[41] = {0};
+        if (!compute_file_sha1_hex(dest_file, actual) || _stricmp(actual, expected_sha1) != 0) {
+          DeleteFileW(dest_file);
+          _snprintf(local_err, sizeof(local_err), "SHA1 inválido (esperado %s)", expected_sha1);
+          if (attempt == 2 && err_buf) {
+            _snprintf(err_buf, err_cap, "Error descargando %s: %s", url, local_err);
+          }
+          Sleep(300);
+          continue;
+        }
+      }
       return 1;
     }
     if (attempt == 2 && err_buf) {
@@ -1970,18 +1994,25 @@ static const struct {
   const char* mod_id;
   const char* slug;
 } MODRINTH_SLUGS[] = {
-  {"fabric-api", "fabric-api"},
-  {"sodium", "sodium"},
-  {"lithium", "lithium"},
-  {"immediatelyfast", "immediatelyfast"},
-  {"ferritecore", "ferrite-core"},
-  {"entityculling", "entityculling"},
-  {"modernfix", "modernfix"},
-  {"moreculling", "moreculling"},
-  {"krypton", "krypton"},
-  {"c2me", "c2me-fabric"},
-  {"nvidium", "nvidium"},
-  {"vulkanmod", "vulkanmod"},
+  {"fabric-api", "P7dR8mSH"},
+  {"sodium", "AANobbMI"},
+  {"sodium-extra", "PtjYWJkn"},
+  {"reeses-sodium-options", "Bh37bMuy"},
+  {"lithium", "gvQqBUqZ"},
+  {"immediatelyfast", "5ZwdcRci"},
+  {"ferritecore", "uXXizFIs"},
+  {"entityculling", "NNAgCjsB"},
+  {"modernfix", "nmDcB62a"},
+  {"moreculling", "51shyZVL"},
+  {"krypton", "fQEb0iXm"},
+  {"badoptimizations", "g96Z4WVZ"},
+  {"noisium", "KuNuinty"},
+  {"threadtweak", "W6ROVD0G"},
+  {"dynamic-fps", "LQ3K71Q1"},
+  {"scalablelux", "UMxybHE8"},
+  {"c2me", "VSNURh3q"},
+  {"nvidium", "SfMw2IZN"},
+  {"vulkanmod", "JYQHzJyQ"},
   {NULL, NULL}
 };
 
@@ -1992,10 +2023,98 @@ static const char* map_mod_slug(const char* mod_id) {
   return NULL;
 }
 
+static int is_incompatible_win64_coord(const char* lname) {
+  if (!lname) return 1;
+  if (strstr(lname, ":natives-windows-arm64") || strstr(lname, ":natives-windows-x86") ||
+      strstr(lname, ":natives-linux") || strstr(lname, ":natives-macos") ||
+      strstr(lname, ":natives-osx") || strstr(lname, "-aarch_64") ||
+      strstr(lname, "-linux-x86_64") || strstr(lname, "-osx-x86_64") ||
+      strstr(lname, "-macos-arm64")) {
+    return 1;
+  }
+  return 0;
+}
+
+static const char* canonical_modrinth_id(const char* key) {
+  if (!key) return "";
+  if (strcmp(key, "fabric-api") == 0 || strcmp(key, "P7dR8mSH") == 0) return "P7dR8mSH";
+  if (strcmp(key, "sodium") == 0 || strcmp(key, "AANobbMI") == 0) return "AANobbMI";
+  if (strcmp(key, "sodium-extra") == 0 || strcmp(key, "PtjYWJkn") == 0) return "PtjYWJkn";
+  if (strcmp(key, "reeses-sodium-options") == 0 || strcmp(key, "Bh37bMuy") == 0) return "Bh37bMuy";
+  if (strcmp(key, "lithium") == 0 || strcmp(key, "gvQqBUqZ") == 0) return "gvQqBUqZ";
+  if (strcmp(key, "ferrite-core") == 0 || strcmp(key, "ferritecore") == 0 || strcmp(key, "uXXizFIs") == 0) return "uXXizFIs";
+  if (strcmp(key, "entityculling") == 0 || strcmp(key, "NNAgCjsB") == 0) return "NNAgCjsB";
+  if (strcmp(key, "immediatelyfast") == 0 || strcmp(key, "5ZwdcRci") == 0) return "5ZwdcRci";
+  if (strcmp(key, "moreculling") == 0 || strcmp(key, "51shyZVL") == 0) return "51shyZVL";
+  if (strcmp(key, "modernfix") == 0 || strcmp(key, "nmDcB62a") == 0) return "nmDcB62a";
+  if (strcmp(key, "krypton") == 0 || strcmp(key, "fQEb0iXm") == 0) return "fQEb0iXm";
+  if (strcmp(key, "badoptimizations") == 0 || strcmp(key, "g96Z4WVZ") == 0) return "g96Z4WVZ";
+  if (strcmp(key, "noisium") == 0 || strcmp(key, "KuNuinty") == 0) return "KuNuinty";
+  if (strcmp(key, "threadtweak") == 0 || strcmp(key, "W6ROVD0G") == 0) return "W6ROVD0G";
+  if (strcmp(key, "dynamic-fps") == 0 || strcmp(key, "LQ3K71Q1") == 0) return "LQ3K71Q1";
+  if (strcmp(key, "scalablelux") == 0 || strcmp(key, "UMxybHE8") == 0) return "UMxybHE8";
+  if (strcmp(key, "c2me-fabric") == 0 || strcmp(key, "c2me") == 0 || strcmp(key, "VSNURh3q") == 0) return "VSNURh3q";
+  if (strcmp(key, "nvidium") == 0 || strcmp(key, "SfMw2IZN") == 0) return "SfMw2IZN";
+  if (strcmp(key, "vulkanmod") == 0 || strcmp(key, "JYQHzJyQ") == 0) return "JYQHzJyQ";
+  if (strcmp(key, "cloth-config") == 0 || strcmp(key, "9s6osm5g") == 0) return "9s6osm5g";
+  if (strcmp(key, "architectury") == 0 || strcmp(key, "lhGA9TYQ") == 0) return "lhGA9TYQ";
+  if (strcmp(key, "yet-another-config-lib") == 0 || strcmp(key, "yacl") == 0 || strcmp(key, "1eAoo2KR") == 0) return "1eAoo2KR";
+  return key;
+}
+
+static void parse_semver_tuple_c(const char* v, int out[3], int* is_pre) {
+  out[0] = 0; out[1] = 0; out[2] = 0;
+  if (is_pre) *is_pre = 0;
+  if (!v) return;
+  int idx = 0;
+  const char* p = v;
+  while (*p && *p != '+') {
+    if (*p == '-') {
+      if (is_pre) *is_pre = 1;
+      break;
+    }
+    if (isdigit((unsigned char)*p) && idx < 3) {
+      out[idx] = out[idx] * 10 + (*p - '0');
+    } else if (*p == '.' && idx < 3) {
+      idx++;
+    }
+    p++;
+  }
+}
+
+static int compare_semver_desc_c(const char* a, const char* b) {
+  int ta[3], tb[3], pa = 0, pb = 0;
+  parse_semver_tuple_c(a, ta, &pa);
+  parse_semver_tuple_c(b, tb, &pb);
+  for (int i = 0; i < 3; i++) {
+    if (tb[i] != ta[i]) return (tb[i] > ta[i]) ? 1 : -1;
+  }
+  if (pa != pb) return pa ? 1 : -1;
+  return strcmp(b ? b : "", a ? a : "");
+}
+
+static int is_fabric_at_least_c(const char* v, int mj, int mn, int pt) {
+  int t[3];
+  parse_semver_tuple_c(v, t, NULL);
+  if (t[0] != mj) return t[0] > mj;
+  if (t[1] != mn) return t[1] > mn;
+  return t[2] >= pt;
+}
+
+static int needs_java25_mc_c(const char* gv) {
+  if (!gv || !gv[0]) return 0;
+  if (isdigit((unsigned char)gv[0]) && isdigit((unsigned char)gv[1])) {
+    int num = (gv[0] - '0') * 10 + (gv[1] - '0');
+    if ((gv[2] == '.' || gv[2] == 'w') && num >= 26) return 1;
+  }
+  return 0;
+}
+
 static int download_maven_lib(
     HINTERNET hSession,
     const char* name,
     const char* url_base,
+    const char* expected_sha1,
     const wchar_t* libs_dir,
     PanCpMap* cp_map,
     char* err_buf,
@@ -2007,13 +2126,6 @@ static int download_maven_lib(
   for (int k = 0; wrel[k]; k++) if (wrel[k] == L'/') wrel[k] = L'\\';
   _snwprintf(dest, MAX_PATH, L"%ls\\%ls", libs_dir, wrel);
   dest[MAX_PATH - 1] = L'\0';
-
-  if (file_exists_nonempty_w(dest)) {
-    char ga[256];
-    split_ga_key(name, ga, sizeof(ga));
-    cpmap_set(cp_map, ga, dest);
-    return 1;
-  }
 
   const char* repos[4] = {
     (url_base && url_base[0]) ? url_base : NULL,
@@ -2028,7 +2140,7 @@ static int download_maven_lib(
     snprintf(full_url, sizeof(full_url), "%s%s%s",
              repos[r], (blen > 0 && repos[r][blen - 1] == '/') ? "" : "/", rel);
     char local_err[256] = {0};
-    if (http_download_file(hSession, full_url, dest, NULL, local_err, sizeof(local_err))) {
+    if (http_download_file(hSession, full_url, dest, expected_sha1, local_err, sizeof(local_err))) {
       char ga[256];
       split_ga_key(name, ga, sizeof(ga));
       cpmap_set(cp_map, ga, dest);
@@ -2072,24 +2184,19 @@ static int apply_loader_json_libs(
       const PanJsonValue* lib = libs->u.arr.items[i];
       if (!test_mojang_rules(pan_json_get(lib, "rules"))) continue;
       const char* lname = pan_json_str(pan_json_get(lib, "name"), "");
-      if (!lname[0]) continue;
+      if (!lname[0] || is_incompatible_win64_coord(lname)) continue;
+      const char* flib_sha = pan_json_str(pan_json_get(lib, "sha1"), "");
       const PanJsonValue* art = pan_json_get(pan_json_get(lib, "downloads"), "artifact");
       if (art) {
         const char* aurl = pan_json_str(pan_json_get(art, "url"), "");
         const char* apath = pan_json_str(pan_json_get(art, "path"), "");
-        const char* asha = pan_json_str(pan_json_get(art, "sha1"), "");
+        const char* asha = pan_json_str(pan_json_get(art, "sha1"), flib_sha);
         if (apath[0] && is_safe_rel_path_a(apath)) {
           wchar_t wrel[MAX_PATH], dest[MAX_PATH];
           utf8_to_wide(apath, wrel, MAX_PATH);
           for (int k = 0; wrel[k]; k++) if (wrel[k] == L'/') wrel[k] = L'\\';
           _snwprintf(dest, MAX_PATH, L"%ls\\%ls", libs_dir, wrel);
           dest[MAX_PATH - 1] = L'\0';
-          if (file_exists_nonempty_w(dest)) {
-            char ga[256];
-            split_ga_key(lname, ga, sizeof(ga));
-            cpmap_set(cp_map, ga, dest);
-            continue;
-          }
           if (aurl[0] && http_download_file(hSession, aurl, dest, asha, err_buf, err_cap)) {
             char ga[256];
             split_ga_key(lname, ga, sizeof(ga));
@@ -2099,7 +2206,7 @@ static int apply_loader_json_libs(
         }
       }
       const char* base_url = pan_json_str(pan_json_get(lib, "url"), "");
-      if (!download_maven_lib(hSession, lname, base_url, libs_dir, cp_map, err_buf, err_cap)) {
+      if (!download_maven_lib(hSession, lname, base_url, flib_sha, libs_dir, cp_map, err_buf, err_cap)) {
         return 0;
       }
     }
@@ -2518,7 +2625,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
         const PanJsonValue* lib = libs->u.arr.items[i];
         if (!test_mojang_rules(pan_json_get(lib, "rules"))) continue;
         const char* lname = pan_json_str(pan_json_get(lib, "name"), "");
-        if (strstr(lname, ":natives-windows-arm64") || strstr(lname, ":natives-windows-x86")) continue;
+        if (is_incompatible_win64_coord(lname)) continue;
 
         const PanJsonValue* dls = pan_json_get(lib, "downloads");
         const PanJsonValue* nat_obj = pan_json_get(lib, "natives");
@@ -2682,6 +2789,23 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     PanJsonValue* loaders = http_get_json(hSession, lurl, tmp_err, sizeof(tmp_err));
     const char* f_ver = NULL;
     if (loaders && loaders->type == PAN_JSON_ARRAY && loaders->u.arr.count > 0) {
+      int need_j25 = (java_major >= 25);
+      if (need_j25 && req_loader_ver[0] && !is_fabric_at_least_c(req_loader_ver, 0, 19, 5)) {
+        req_loader_ver[0] = '\0';
+      }
+      int use_min = 0;
+      if (need_j25) {
+        for (size_t i = 0; i < loaders->u.arr.count; i++) {
+          const char* v = pan_json_str(pan_json_get(pan_json_get(loaders->u.arr.items[i], "loader"), "version"), NULL);
+          if (v && is_fabric_at_least_c(v, 0, 19, 5)) { use_min = 195; break; }
+        }
+        if (!use_min) {
+          for (size_t i = 0; i < loaders->u.arr.count; i++) {
+            const char* v = pan_json_str(pan_json_get(pan_json_get(loaders->u.arr.items[i], "loader"), "version"), NULL);
+            if (v && is_fabric_at_least_c(v, 0, 18, 4)) { use_min = 184; break; }
+          }
+        }
+      }
       if (req_loader_ver[0]) {
         for (size_t i = 0; i < loaders->u.arr.count; i++) {
           const char* v = pan_json_str(pan_json_get(pan_json_get(loaders->u.arr.items[i], "loader"), "version"), NULL);
@@ -2689,11 +2813,17 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
         }
       }
       if (!f_ver) {
+        int best_stable = -1;
         for (size_t i = 0; i < loaders->u.arr.count; i++) {
           const PanJsonValue* lnode = pan_json_get(loaders->u.arr.items[i], "loader");
-          if (pan_json_bool(pan_json_get(lnode, "stable"), 0)) {
-            f_ver = pan_json_str(pan_json_get(lnode, "version"), NULL);
-            break;
+          const char* v = pan_json_str(pan_json_get(lnode, "version"), NULL);
+          if (!v || !v[0]) continue;
+          if (use_min == 195 && !is_fabric_at_least_c(v, 0, 19, 5)) continue;
+          if (use_min == 184 && !is_fabric_at_least_c(v, 0, 18, 4)) continue;
+          int st = pan_json_bool(pan_json_get(lnode, "stable"), 0) ? 1 : 0;
+          if (!f_ver || st > best_stable || (st == best_stable && compare_semver_desc_c(v, f_ver) < 0)) {
+            f_ver = v;
+            best_stable = st;
           }
         }
       }
@@ -2998,8 +3128,24 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
 
     const PanJsonValue* emods = pan_json_get(req_json, "enabledModIds");
     size_t mod_req_count = (emods && emods->type == PAN_JSON_ARRAY) ? emods->u.arr.count : 0;
+    {
+      wchar_t pan_dst[MAX_PATH], pan_src[MAX_PATH];
+      _snwprintf(pan_dst, MAX_PATH, L"%ls\\pan-client.jar", mods_dir);
+      _snwprintf(pan_src, MAX_PATH, L"%ls\\app\\assets\\mods\\pan-client.jar", g_mc.base_dir);
+      DeleteFileW(pan_dst);
+      int want_pan_client = 0;
+      for (size_t i = 0; i < mod_req_count; i++) {
+        if (strcmp(pan_json_str(emods->u.arr.items[i], ""), "pan-client") == 0) {
+          want_pan_client = 1;
+          break;
+        }
+      }
+      if (modded_ready && want_pan_client && file_exists_nonempty_w(pan_src)) {
+        copy_file_w_safe(pan_src, pan_dst);
+      }
+    }
     if (modded_ready && mod_req_count > 0) {
-      set_pan_status("downloading", 88, "Descargando mods FPS y dependencias en Modrinth...", "", 0, NULL, NULL);
+      set_pan_status("downloading", 88, "Preparando stack completo de optimización FPS en Modrinth...", "", 0, NULL, NULL);
       const char* modrinth_loader =
           (strcmp(loader, "Forge") == 0) ? "forge"
           : (strcmp(loader, "NeoForge") == 0) ? "neoforge"
@@ -3007,42 +3153,87 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           : "fabric";
       int has_sodium = 0;
       for (size_t i = 0; i < mod_req_count; i++) {
-        if (strcmp(pan_json_str(emods->u.arr.items[i], ""), "sodium") == 0) has_sodium = 1;
+        const char* mid = pan_json_str(emods->u.arr.items[i], "");
+        if (strcmp(mid, "sodium") == 0 || strcmp(mid, "sodium-extra") == 0 ||
+            strcmp(mid, "reeses-sodium-options") == 0 || strcmp(mid, "nvidium") == 0) {
+          has_sodium = 1;
+        }
       }
 
       PanStrList queue = {0};
-      PanStrList visited = {0};
+      PanStrList visited_unpinned = {0};
       PanStrList new_managed = {0};
+      char res_projs[44][64];
+      char res_files[44][256];
+      char res_pins[44][64];
+      size_t res_cnt = 0;
       if (strcmp(loader, "Fabric") == 0) {
-        strlist_add(&queue, "fabric-api");
+        strlist_add(&queue, "P7dR8mSH");
+      }
+      for (size_t i = 0; i < mod_req_count; i++) {
+        if (strcmp(pan_json_str(emods->u.arr.items[i], ""), "nvidium") == 0) {
+          strlist_add(&queue, "SfMw2IZN");
+        }
       }
       for (size_t i = 0; i < mod_req_count; i++) {
         const char* mid = pan_json_str(emods->u.arr.items[i], "");
+        if (strcmp(mid, "nvidium") == 0 || strcmp(mid, "pan-client") == 0 || strcmp(mid, "optifine") == 0) continue;
         if (strcmp(mid, "vulkanmod") == 0 && has_sodium) continue;
         const char* slug = map_mod_slug(mid);
-        if (slug) strlist_add(&queue, slug);
+        if (slug) strlist_add(&queue, canonical_modrinth_id(slug));
       }
 
-      for (size_t qidx = 0; qidx < queue.count; qidx++) {
-        const char* proj = queue.items[qidx];
-        if (strlist_contains(&visited, proj)) continue;
-        strlist_add(&visited, proj);
+      for (size_t qidx = 0; qidx < queue.count && res_cnt < 40; qidx++) {
+        char task_buf[256];
+        strncpy(task_buf, queue.items[qidx], sizeof(task_buf) - 1);
+        task_buf[sizeof(task_buf) - 1] = '\0';
+        char* sep = strchr(task_buf, '@');
+        const char* ver_id = NULL;
+        if (sep) {
+          *sep = '\0';
+          ver_id = sep + 1;
+        }
+        const char* canon_proj = canonical_modrinth_id(task_buf);
+        int existing_idx = -1;
+        for (size_t k = 0; k < res_cnt; k++) {
+          if (strcmp(res_projs[k], canon_proj) == 0) { existing_idx = (int)k; break; }
+        }
+        if (ver_id && ver_id[0]) {
+          if (existing_idx >= 0 && strcmp(res_pins[existing_idx], ver_id) == 0) continue;
+        } else {
+          if (strlist_contains(&visited_unpinned, canon_proj)) continue;
+          if (existing_idx >= 0 && res_pins[existing_idx][0]) continue;
+        }
+        strlist_add(&visited_unpinned, canon_proj);
 
         char murl[512];
-        snprintf(murl, sizeof(murl),
-                 "https://api.modrinth.com/v2/project/%s/version?game_versions=%%5B%%22%s%%22%%5D&loaders=%%5B%%22%s%%22%%5D",
-                 proj, mc_ver, modrinth_loader);
+        if (ver_id && ver_id[0]) {
+          snprintf(murl, sizeof(murl), "https://api.modrinth.com/v2/version/%s", ver_id);
+        } else {
+          snprintf(murl, sizeof(murl),
+                   "https://api.modrinth.com/v2/project/%s/version?game_versions=%%5B%%22%s%%22%%5D&loaders=%%5B%%22%s%%22%%5D",
+                   canon_proj, mc_ver, modrinth_loader);
+        }
         char tmp_err[256] = {0};
-        PanJsonValue* mvers = http_get_json(hSession, murl, tmp_err, sizeof(tmp_err));
-        if (mvers && mvers->type == PAN_JSON_ARRAY && mvers->u.arr.count > 0) {
-          const PanJsonValue* chosen = mvers->u.arr.items[0];
-          for (size_t mv = 0; mv < mvers->u.arr.count; mv++) {
-            const char* vt = pan_json_str(pan_json_get(mvers->u.arr.items[mv], "version_type"), "");
-            if (strcmp(vt, "release") == 0) {
-              chosen = mvers->u.arr.items[mv];
-              break;
+        PanJsonValue* mdata = http_get_json(hSession, murl, tmp_err, sizeof(tmp_err));
+        const PanJsonValue* chosen = NULL;
+        if (mdata) {
+          if (ver_id && ver_id[0] && mdata->type == PAN_JSON_OBJECT) {
+            chosen = mdata;
+          } else if (mdata->type == PAN_JSON_ARRAY && mdata->u.arr.count > 0) {
+            chosen = mdata->u.arr.items[0];
+            for (size_t mv = 0; mv < mdata->u.arr.count; mv++) {
+              const char* vt = pan_json_str(pan_json_get(mdata->u.arr.items[mv], "version_type"), "");
+              if (strcmp(vt, "release") == 0) {
+                chosen = mdata->u.arr.items[mv];
+                break;
+              }
             }
           }
+        }
+        if (chosen) {
+          const char* actual_proj = pan_json_str(pan_json_get(chosen, "project_id"), canon_proj);
+          strlist_add(&visited_unpinned, actual_proj);
           const PanJsonValue* files = pan_json_get(chosen, "files");
           const PanJsonValue* mfile = NULL;
           if (files && files->type == PAN_JSON_ARRAY && files->u.arr.count > 0) {
@@ -3056,14 +3247,42 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           }
           if (mfile) {
             const char* furl = pan_json_str(pan_json_get(mfile, "url"), NULL);
-            const char* fname = pan_json_str(pan_json_get(mfile, "filename"), NULL);
+            const char* raw_fn = pan_json_str(pan_json_get(mfile, "filename"), NULL);
             const char* fsha1 = pan_json_str(pan_json_get(pan_json_get(mfile, "hashes"), "sha1"), "");
-            if (furl && fname) {
+            const char* base_fn = raw_fn;
+            if (base_fn) {
+              const char* sl = strrchr(base_fn, '/');
+              if (sl) base_fn = sl + 1;
+              const char* bsl = strrchr(base_fn, '\\');
+              if (bsl) base_fn = bsl + 1;
+            }
+            if (furl && base_fn && base_fn[0] && !strstr(base_fn, "..")) {
+              int ridx = existing_idx;
+              if (ridx < 0) {
+                for (size_t k = 0; k < res_cnt; k++) {
+                  if (strcmp(res_projs[k], actual_proj) == 0) { ridx = (int)k; break; }
+                }
+              }
+              if (ridx >= 0 && res_files[ridx][0] && strcmp(res_files[ridx], base_fn) != 0) {
+                wchar_t wold[256], wold_full[MAX_PATH];
+                utf8_to_wide(res_files[ridx], wold, 256);
+                _snwprintf(wold_full, MAX_PATH, L"%ls\\%ls", mods_dir, wold);
+                DeleteFileW(wold_full);
+              }
               wchar_t wfn[256], mdest[MAX_PATH];
-              utf8_to_wide(fname, wfn, 256);
+              utf8_to_wide(base_fn, wfn, 256);
               _snwprintf(mdest, MAX_PATH, L"%ls\\%ls", mods_dir, wfn);
               if (http_download_file(hSession, furl, mdest, fsha1, tmp_err, sizeof(tmp_err))) {
-                strlist_add(&new_managed, fname);
+                if (ridx < 0 && res_cnt < 44) ridx = (int)(res_cnt++);
+                if (ridx >= 0) {
+                  strncpy(res_projs[ridx], actual_proj, 63); res_projs[ridx][63] = '\0';
+                  strncpy(res_files[ridx], base_fn, 255); res_files[ridx][255] = '\0';
+                  if (ver_id && ver_id[0]) {
+                    strncpy(res_pins[ridx], ver_id, 63); res_pins[ridx][63] = '\0';
+                  } else {
+                    res_pins[ridx][0] = '\0';
+                  }
+                }
               }
             }
           }
@@ -3073,13 +3292,24 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
               const PanJsonValue* dep = deps->u.arr.items[d];
               const char* dtype = pan_json_str(pan_json_get(dep, "dependency_type"), "");
               const char* dpid = pan_json_str(pan_json_get(dep, "project_id"), "");
-              if (strcmp(dtype, "required") == 0 && dpid[0] && !strlist_contains(&visited, dpid)) {
-                strlist_add(&queue, dpid);
+              const char* dvid = pan_json_str(pan_json_get(dep, "version_id"), "");
+              if (strcmp(dtype, "required") != 0 || (!dpid[0] && !dvid[0])) continue;
+              const char* dep_canon = canonical_modrinth_id(dpid[0] ? dpid : dvid);
+              if (dvid[0]) {
+                char qitem[256];
+                _snprintf(qitem, sizeof(qitem), "%s@%s", dep_canon, dvid);
+                strlist_add(&queue, qitem);
+              } else if (!strlist_contains(&visited_unpinned, dep_canon)) {
+                strlist_add(&queue, dep_canon);
               }
             }
           }
         }
-        pan_json_free(mvers);
+        pan_json_free(mdata);
+      }
+
+      for (size_t k = 0; k < res_cnt; k++) {
+        if (res_files[k][0]) strlist_add(&new_managed, res_files[k]);
       }
 
       char* m_out = (char*)malloc(8192);
@@ -3098,7 +3328,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       }
 
       strlist_free(&queue);
-      strlist_free(&visited);
+      strlist_free(&visited_unpinned);
       strlist_free(&new_managed);
     } else {
       DeleteFileW(managed_path);
@@ -3170,20 +3400,68 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     }
   }
 
-  /* 8. Sync shared player profile (servers, language, controls, worlds, resourcepacks) then merge video presets */
+  /* 8. Sync shared player profile (servers, language, controls, worlds, resourcepacks) then seed configs & apply video presets non-destructively */
   sync_mc_state_to_instance_w(g_mc.base_dir, instance_dir, shared_dir);
   {
-    wchar_t opt_path[MAX_PATH];
+    wchar_t inst_cfg_dir[MAX_PATH], shared_cfg_dir[MAX_PATH], inst_pan_cfg[MAX_PATH], shared_pan_cfg[MAX_PATH];
+    _snwprintf(inst_cfg_dir, MAX_PATH, L"%ls\\config", instance_dir);
+    _snwprintf(shared_cfg_dir, MAX_PATH, L"%ls\\config", shared_dir);
+    ensure_dir_w(inst_cfg_dir);
+    ensure_dir_w(shared_cfg_dir);
+    _snwprintf(inst_pan_cfg, MAX_PATH, L"%ls\\pan-client.json", inst_cfg_dir);
+    _snwprintf(shared_pan_cfg, MAX_PATH, L"%ls\\pan-client.json", shared_cfg_dir);
+
+    const char* apply_mode = pan_json_str(pan_json_get(req_json, "optionsApplyMode"), "init");
+    int force_apply = (_stricmp(apply_mode, "apply") == 0);
+    const char* req_pan_json = pan_json_str(pan_json_get(req_json, "panClientJson"), NULL);
+    static const char* kDefaultPanClientJson =
+        "{\"enabled\":true,\"menuKeyCode\":340,\"menuKeyName\":\"key.keyboard.left.shift\","
+        "\"particleCulling\":true,\"particleDensityPercent\":35,"
+        "\"entityCulling\":true,\"entityMaxDistance\":64,"
+        "\"blockEntityCulling\":true,\"blockEntityMaxDistance\":48,"
+        "\"fastHudBatching\":true,\"unfocusedFpsCap\":15,"
+        "\"showFpsHud\":true,\"showFrametimeHud\":true,\"showCoordsHud\":false,\"toggleSprint\":true}";
+    const char* pan_cfg_str = (req_pan_json && req_pan_json[0]) ? req_pan_json : kDefaultPanClientJson;
+    if (force_apply || (!file_exists_nonempty_w(inst_pan_cfg) && !file_exists_nonempty_w(shared_pan_cfg))) {
+      write_entire_file_w(inst_pan_cfg, pan_cfg_str, strlen(pan_cfg_str));
+      write_entire_file_w(shared_pan_cfg, pan_cfg_str, strlen(pan_cfg_str));
+    } else {
+      sync_shared_file_newest_w(shared_pan_cfg, inst_pan_cfg);
+    }
+
+    static const struct { const wchar_t* name; const char* body; } kSeedConfigs[] = {
+      {L"sodium-options.json", "{\"quality\":{\"weather_quality\":\"FAST\",\"leaves_quality\":\"FAST\",\"enable_vignette\":false},\"performance\":{\"chunk_builder_threads\":0,\"always_defer_chunk_updates\":true,\"animate_only_visible_textures\":true,\"use_entity_culling\":true,\"use_fog_occlusion\":true,\"use_block_face_culling\":true},\"advanced\":{\"enable_memory_tracing\":false,\"use_advanced_staging_buffers\":true,\"cpu_render_ahead_limit\":3}}"},
+      {L"entityculling.json", "{\"configVersion\":5,\"renderNametagsThroughWalls\":true,\"tracingDistance\":128,\"sleepDelay\":10,\"hitboxLimit\":50}"},
+      {L"immediatelyfast.json", "{\"font_atlas_resizing\":true,\"map_atlas_generation\":true,\"hud_batching\":true,\"fast_text_lookup\":true}"}
+    };
+    for (size_t sc = 0; sc < sizeof(kSeedConfigs) / sizeof(kSeedConfigs[0]); sc++) {
+      wchar_t cfg_dest[MAX_PATH];
+      _snwprintf(cfg_dest, MAX_PATH, L"%ls\\%ls", inst_cfg_dir, kSeedConfigs[sc].name);
+      if (!file_exists_nonempty_w(cfg_dest)) {
+        write_entire_file_w(cfg_dest, kSeedConfigs[sc].body, strlen(kSeedConfigs[sc].body));
+      }
+    }
+
+    wchar_t opt_path[MAX_PATH], shared_init_flag[MAX_PATH];
     _snwprintf(opt_path, MAX_PATH, L"%ls\\options.txt", instance_dir);
     opt_path[MAX_PATH - 1] = L'\0';
+    _snwprintf(shared_init_flag, MAX_PATH, L"%ls\\pan-options-initialized.flag", shared_dir);
+    shared_init_flag[MAX_PATH - 1] = L'\0';
+    int should_apply_opts = force_apply || !file_exists_nonempty_w(opt_path) || !file_exists_nonempty_w(shared_init_flag);
     const char* opt_txt = pan_json_str(pan_json_get(req_json, "optionsTxt"), NULL);
-    if (opt_txt && opt_txt[0]) {
+    if (opt_txt && opt_txt[0] && should_apply_opts) {
       merge_options_txt_w(opt_path, opt_txt);
+      write_entire_file_w(shared_init_flag, "1", 1);
     }
     const PanJsonValue* rpacks = pan_json_get(req_json, "enabledResourcePacks");
     const PanJsonValue* incompat_rpacks = pan_json_get(req_json, "incompatibleResourcePacks");
     if (rpacks && rpacks->type == PAN_JSON_ARRAY) {
       merge_resource_packs_w(opt_path, rpacks, incompat_rpacks, mc_ver);
+    }
+    if (file_exists_nonempty_w(opt_path)) {
+      wchar_t shared_opt[MAX_PATH];
+      _snwprintf(shared_opt, MAX_PATH, L"%ls\\options.txt", shared_dir);
+      copy_file_w_safe(opt_path, shared_opt);
     }
   }
 
@@ -3710,12 +3988,28 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
     if (arr && arr->type == PAN_JSON_ARRAY) {
       ok = 1;
       int want_stable_pass = (strcmp(low, "fabric") == 0) ? 1 : 0;
+      int need_j25 = (want_stable_pass && needs_java25_mc_c(gv)) ? 1 : 0;
+      int use_min = 0;
+      if (need_j25) {
+        for (size_t i = 0; i < arr->u.arr.count; i++) {
+          const char* v = pan_json_str(pan_json_get(pan_json_get(arr->u.arr.items[i], "loader"), "version"), "");
+          if (v[0] && is_fabric_at_least_c(v, 0, 19, 5)) { use_min = 195; break; }
+        }
+        if (!use_min) {
+          for (size_t i = 0; i < arr->u.arr.count; i++) {
+            const char* v = pan_json_str(pan_json_get(pan_json_get(arr->u.arr.items[i], "loader"), "version"), "");
+            if (v[0] && is_fabric_at_least_c(v, 0, 18, 4)) { use_min = 184; break; }
+          }
+        }
+      }
       int passes = want_stable_pass ? 2 : 1;
       for (int pass = 0; pass < passes; pass++) {
         for (size_t i = 0; i < arr->u.arr.count && count < 60 && pos + 256 < out_cap; i++) {
           const PanJsonValue* lnode = pan_json_get(arr->u.arr.items[i], "loader");
           const char* ver = pan_json_str(pan_json_get(lnode, "version"), "");
           if (!ver[0]) continue;
+          if (use_min == 195 && !is_fabric_at_least_c(ver, 0, 19, 5)) continue;
+          if (use_min == 184 && !is_fabric_at_least_c(ver, 0, 18, 4)) continue;
           int stable = (strcmp(low, "fabric") == 0)
               ? pan_json_bool(pan_json_get(lnode, "stable"), 0)
               : (!strstr(ver, "-beta") && !strstr(ver, "-alpha"));
@@ -3819,5 +4113,82 @@ int pan_mc_loader_catalog_json(const char* loader, const char* mc_ver, char* out
             esc_ld, esc_gv, ok ? "false" : "true");
   out_buf[out_cap - 1] = '\0';
   return ok;
+}
+
+int pan_mc_apply_options_now(const char* req_json_str, size_t req_len, char* err_out, size_t err_cap) {
+  if (err_out && err_cap > 0) err_out[0] = '\0';
+  if (!g_mc.base_dir[0] || !req_json_str || req_len == 0) {
+    if (err_out && err_cap > 0) snprintf(err_out, err_cap, "Solicitud vacía o motor no inicializado");
+    return 0;
+  }
+  PanJsonValue* root = pan_json_parse(req_json_str, req_len);
+  if (!root || root->type != PAN_JSON_OBJECT) {
+    pan_json_free(root);
+    if (err_out && err_cap > 0) snprintf(err_out, err_cap, "JSON inválido");
+    return 0;
+  }
+
+  wchar_t shared_dir[MAX_PATH], inst_root[MAX_PATH], shared_cfg_dir[MAX_PATH];
+  _snwprintf(shared_dir, MAX_PATH, L"%ls\\shared", g_mc.base_dir);
+  _snwprintf(inst_root, MAX_PATH, L"%ls\\instances", g_mc.base_dir);
+  _snwprintf(shared_cfg_dir, MAX_PATH, L"%ls\\config", shared_dir);
+  ensure_dir_w(shared_dir);
+  ensure_dir_w(shared_cfg_dir);
+
+  const char* opt_txt = pan_json_str(pan_json_get(root, "optionsTxt"), NULL);
+  const char* pc_json = pan_json_str(pan_json_get(root, "panClientJson"), NULL);
+
+  if (opt_txt && opt_txt[0]) {
+    wchar_t shared_opt[MAX_PATH], init_flag[MAX_PATH];
+    _snwprintf(shared_opt, MAX_PATH, L"%ls\\options.txt", shared_dir);
+    _snwprintf(init_flag, MAX_PATH, L"%ls\\pan-options-initialized.flag", shared_dir);
+    merge_options_txt_w(shared_opt, opt_txt);
+    write_entire_file_w(init_flag, "1", 1);
+
+    wchar_t search[MAX_PATH];
+    _snwprintf(search, MAX_PATH, L"%ls\\*", inst_root);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(search, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+      do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+            wcscmp(fd.cFileName, L".") != 0 && wcscmp(fd.cFileName, L"..") != 0) {
+          wchar_t iopt[MAX_PATH];
+          _snwprintf(iopt, MAX_PATH, L"%ls\\%ls\\options.txt", inst_root, fd.cFileName);
+          if (file_exists_nonempty_w(iopt)) {
+            merge_options_txt_w(iopt, opt_txt);
+          }
+        }
+      } while (FindNextFileW(h, &fd));
+      FindClose(h);
+    }
+  }
+
+  if (pc_json && pc_json[0]) {
+    wchar_t shared_pc[MAX_PATH];
+    _snwprintf(shared_pc, MAX_PATH, L"%ls\\pan-client.json", shared_cfg_dir);
+    write_entire_file_w(shared_pc, pc_json, strlen(pc_json));
+
+    wchar_t search[MAX_PATH];
+    _snwprintf(search, MAX_PATH, L"%ls\\*", inst_root);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(search, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+      do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+            wcscmp(fd.cFileName, L".") != 0 && wcscmp(fd.cFileName, L"..") != 0) {
+          wchar_t icfg_dir[MAX_PATH], ipc[MAX_PATH];
+          _snwprintf(icfg_dir, MAX_PATH, L"%ls\\%ls\\config", inst_root, fd.cFileName);
+          ensure_dir_w(icfg_dir);
+          _snwprintf(ipc, MAX_PATH, L"%ls\\pan-client.json", icfg_dir);
+          write_entire_file_w(ipc, pc_json, strlen(pc_json));
+        }
+      } while (FindNextFileW(h, &fd));
+      FindClose(h);
+    }
+  }
+
+  pan_json_free(root);
+  return 1;
 }
 

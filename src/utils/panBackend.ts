@@ -114,9 +114,37 @@ export function neoforgeKeys(gameVersion: string): string[] {
   return [...new Set(keys)];
 }
 
+export function parseSemverTuple(raw: string): [number, number, number] {
+  const m = String(raw || '').trim().match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return [0, 0, 0];
+  return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+}
+
+export function compareSemverDesc(leftVer: string, rightVer: string): number {
+  const a = parseSemverTuple(leftVer);
+  const b = parseSemverTuple(rightVer);
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return b[i] - a[i];
+  }
+  return rightVer.localeCompare(leftVer, undefined, { numeric: true });
+}
+
+export function isFabricLoaderAtLeast(loaderVersion: string, minVersion: string): boolean {
+  const a = parseSemverTuple(loaderVersion);
+  const b = parseSemverTuple(minVersion);
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] > b[i];
+  }
+  return true;
+}
+
+export function minFabricLoaderForMcVersion(gameVersion: string): string | null {
+  return requiredJavaForVersion(gameVersion) >= 25 ? '0.19.5' : null;
+}
+
 function compareLoaderItems(left: PanLoaderCatalogItem, right: PanLoaderCatalogItem): number {
   if (left.stable !== right.stable) return left.stable ? -1 : 1;
-  return right.id.localeCompare(left.id, undefined, { numeric: true });
+  return compareSemverDesc(left.id, right.id);
 }
 
 export function mapFabricLoaderItems(data: unknown, gameVersion: string): PanLoaderCatalogItem[] {
@@ -147,7 +175,18 @@ export function mapFabricLoaderItems(data: unknown, gameVersion: string): PanLoa
   if (items.length === 0) {
     throw new Error(`Fabric no publica cargadores para ${gameVersion}.`);
   }
-  return items.sort(compareLoaderItems);
+  const minVer = minFabricLoaderForMcVersion(gameVersion);
+  let filtered = items;
+  if (minVer) {
+    const preferred = items.filter((item) => isFabricLoaderAtLeast(item.loaderVersion, minVer));
+    if (preferred.length > 0) {
+      filtered = preferred;
+    } else {
+      const fallback26 = items.filter((item) => isFabricLoaderAtLeast(item.loaderVersion, '0.18.4'));
+      if (fallback26.length > 0) filtered = fallback26;
+    }
+  }
+  return filtered.sort(compareLoaderItems);
 }
 
 export function mapForgeLoaderItems(xml: string, gameVersion: string): PanLoaderCatalogItem[] {

@@ -12,7 +12,9 @@ import {
   buildUnixSelfContainedSh,
   buildWindowsExe,
   buildWindowsGuidedGuiPs1,
+  buildWindowsLaunchPs1,
   buildWindowsSelfContainedBat,
+  buildWindowsServerPs1,
 } from './pcPackager';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
@@ -164,8 +166,16 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(launchPs1, /Find-CrashTailSafe/);
   assert.match(launchPs1, /pan-custom-mods\.json/);
   assert.match(launchPs1, /customModFiles/);
-  assert.match(launchPs1, /incompatibleResourcePacks:\["/);
+    assert.match(launchPs1, /incompatibleResourcePacks:\["/);
   assert.match(launchPs1, /sharedOptPath/);
+  assert.match(launchPs1, /Test-FabricMinVersion/);
+  assert.match(launchPs1, /api\.modrinth\.com\/v2\/version\/\$verId/);
+  assert.match(launchPs1, /ConvertTo-Json -InputObject @\(\$managedArr\) -Compress/);
+  assert.match(launchPs1, /ConvertTo-Json -InputObject @\(\$appliedCustom\.ToArray\(\)\) -Compress/);
+  assert.match(launchPs1, /\$dlHash -ne \$expectedSha1/);
+  assert.doesNotMatch(launchPs1, /"instances\\\\"/);
+  assert.doesNotMatch(launchPs1, /fml\\\\\.startup\\\\\./);
+  assert.match(serverPs1, /Test-NeedsJava25/);
   assert.ok(!/"\$\{(auth_|natives_|classpath|launcher_|version_|game_|assets_)/.test(launchPs1), 'Must use single quotes for Mojang template tokens in PowerShell');
 
   const panAppCs = Buffer.from(b64Matches[2][1], 'base64').toString('utf8');
@@ -320,10 +330,35 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
       '  assert not (fake_app / "shared" / "resourcepacks" / "PvP Cuties v1.6.3.zip").exists()',
       '  assert not (fake_app / "instances" / "pvp" / "resourcepacks" / "PvP Cuties v1.6.3.zip").exists()',
       '  assert not mod.get_mc_resourcepacks_dir().joinpath("PvP Cuties v1.6.3.zip").exists()',
+      'assert mod.is_fabric_at_least("0.20.1", (0, 19, 5))',
+      'assert mod.is_fabric_at_least("0.19.5", (0, 19, 5))',
+      'assert not mod.is_fabric_at_least("0.16.10", (0, 19, 5))',
+      'assert mod.parse_semver_tuple("0.20.1") > mod.parse_semver_tuple("0.19.5")',
+      'assert mod.required_java_for_version("26.3") == 25',
+      'assert mod.required_java_for_version("26.2") == 25',
+      'assert mod.MODRINTH_SLUGS.get("badoptimizations") == "g96Z4WVZ"',
+      'assert mod.MODRINTH_SLUGS.get("ferritecore") == "uXXizFIs"',
+      'assert mod.MODRINTH_SLUGS.get("scalablelux") == "UMxybHE8"',
     ].join('\n');
     execFileSync('python3', ['-c', pyTest], { stdio: 'pipe' });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+
+  const ps1 = buildWindowsLaunchPs1();
+  const srvPs1 = buildWindowsServerPs1();
+  assert.match(ps1, /CreateRunspacePool\(1, 8\)/);
+  assert.match(ps1, /"badoptimizations"\s*=\s*"g96Z4WVZ"/);
+  assert.match(ps1, /"scalablelux"\s*=\s*"UMxybHE8"/);
+  assert.match(ps1, /pan-client\.jar/);
+  assert.match(ps1, /pan-client\.json/);
+  assert.match(ps1, /pan-options-initialized\.flag/);
+  assert.match(srvPs1, /api\/local\/minimize-ui/);
+  assert.match(srvPs1, /api\/local\/apply-options/);
+  assert.match(serverPy, /api\/local\/minimize-ui/);
+  assert.match(serverPy, /api\/local\/apply-options/);
+  assert.match(serverPy, /pan-options-initialized\.flag/);
+  assert.match(serverPy, /pan-client\.json/);
 });
+
 

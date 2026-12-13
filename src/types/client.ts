@@ -59,6 +59,24 @@ export interface NetworkConfig {
   tcpNoDelay: boolean;
 }
 
+export interface PanClientSettings {
+  enabled: boolean;
+  menuKeyCode: number; // 340 = GLFW_KEY_LEFT_SHIFT
+  menuKeyName: string;
+  particleCulling: boolean;
+  particleDensityPercent: number; // 15 to 100
+  entityCulling: boolean;
+  entityMaxDistance: number; // 32 to 128 blocks
+  blockEntityCulling: boolean;
+  blockEntityMaxDistance: number; // 24 to 96 blocks
+  fastHudBatching: boolean;
+  unfocusedFpsCap: number; // 5 to 60 (0 = disabled)
+  showFpsHud: boolean;
+  showFrametimeHud: boolean;
+  showCoordsHud: boolean;
+  toggleSprint: boolean;
+}
+
 export interface ClientProfile {
   id: string;
   name: string;
@@ -70,6 +88,7 @@ export interface ClientProfile {
   jvm: JvmConfig;
   video: VideoSettings;
   network: NetworkConfig;
+  panClient?: PanClientSettings;
 }
 
 export type AccountType = 'offline' | 'elyby' | 'microsoft';

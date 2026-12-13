@@ -17,13 +17,15 @@ export interface InspectedModMeta {
   description: string;
   loaders: ModLoaderId[];
   mcVersionSpec: string | null;
+  loaderVersionSpec?: string | null;
+  minJavaMajor?: number | null;
   source: 'fabric' | 'quilt' | 'neoforge' | 'forge' | 'mcmod' | 'filename';
 }
 
 export interface ModCompatibilityResult {
   compatible: boolean;
   status: 'compatible' | 'incompatible' | 'warning';
-  reasonCode: 'compatible' | 'open-version' | 'vanilla-loader' | 'wrong-loader' | 'wrong-version';
+  reasonCode: 'compatible' | 'open-version' | 'vanilla-loader' | 'wrong-loader' | 'wrong-version' | 'wrong-java';
   reason: string;
 }
 
@@ -69,9 +71,9 @@ export function parseMcVersionTuple(raw: string): [number, number, number] | nul
     .trim()
     .replace(/^mc/i, '')
     .replace(/[-+].*$/, '');
-  const m = cleaned.match(/^(\d+)\.(\d+)(?:\.(\d+))?$/);
+  const m = cleaned.match(/^(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/);
   if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+  return [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)];
 }
 
 export function compareMcTuples(a: [number, number, number], b: [number, number, number]): number {
@@ -350,6 +352,17 @@ function formatSpec(raw: unknown): string | null {
   return str || null;
 }
 
+function parseMinJavaFromSpec(raw: unknown): number | null {
+  const str = formatSpec(raw);
+  if (!str) return null;
+  const gtMatch = str.match(/>=\s*(\d{1,2})/);
+  if (gtMatch) return Number(gtMatch[1]);
+  const strictGt = str.match(/>\s*(\d{1,2})/);
+  if (strictGt) return Number(strictGt[1]) + 1;
+  const exact = str.match(/\b(\d{1,2})\b/);
+  return exact ? Number(exact[1]) : null;
+}
+
 export function extractModMetadataFromEntries(entries: ModManifestEntries): InspectedModMeta {
   const filename = sanitizeJarFilename(entries.filename);
   const hints = inferModHintsFromFilename(filename);
@@ -360,6 +373,8 @@ export function extractModMetadataFromEntries(entries: ModManifestEntries): Insp
   let version = '';
   let description = '';
   let mcVersionSpec: string | null = null;
+  let loaderVersionSpec: string | null = null;
+  let minJavaMajor: number | null = null;
   let source: InspectedModMeta['source'] = 'filename';
 
   if (entries.fabricJson) {
@@ -370,6 +385,8 @@ export function extractModMetadataFromEntries(entries: ModManifestEntries): Insp
       version = String(f.version || '');
       description = typeof f.description === 'string' ? f.description : '';
       mcVersionSpec = formatSpec(f.depends && f.depends.minecraft);
+      loaderVersionSpec = formatSpec(f.depends && (f.depends.fabricloader || f.depends['fabric-loader']));
+      minJavaMajor = parseMinJavaFromSpec(f.depends && f.depends.java);
       loaderSet.add('fabric');
       source = 'fabric';
     } catch {
@@ -386,9 +403,15 @@ export function extractModMetadataFromEntries(entries: ModManifestEntries): Insp
       if (!name) name = String(meta.name || ql.id || '');
       if (!version) version = String(ql.version || '');
       if (!description && typeof meta.description === 'string') description = meta.description;
-      if (!mcVersionSpec && Array.isArray(ql.depends)) {
-        const mcDep = ql.depends.find((d: any) => d && typeof d === 'object' && d.id === 'minecraft');
-        if (mcDep && mcDep.versions) mcVersionSpec = formatSpec(mcDep.versions);
+      if (Array.isArray(ql.depends)) {
+        if (!mcVersionSpec) {
+          const mcDep = ql.depends.find((d: any) => d && typeof d === 'object' && d.id === 'minecraft');
+          if (mcDep && mcDep.versions) mcVersionSpec = formatSpec(mcDep.versions);
+        }
+        if (!minJavaMajor) {
+          const jDep = ql.depends.find((d: any) => d && typeof d === 'object' && d.id === 'java');
+          if (jDep && jDep.versions) minJavaMajor = parseMinJavaFromSpec(jDep.versions);
+        }
       }
       loaderSet.add('quilt');
       if (source === 'filename') source = 'quilt';
@@ -455,6 +478,8 @@ export function extractModMetadataFromEntries(entries: ModManifestEntries): Insp
     description: description.slice(0, 180),
     loaders: cleanLoaders,
     mcVersionSpec,
+    loaderVersionSpec,
+    minJavaMajor,
     source
   };
 }

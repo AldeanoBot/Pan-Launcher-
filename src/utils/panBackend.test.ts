@@ -73,6 +73,33 @@ test('parseMavenVersions and loader mappers filter compatible builds including Q
   assert.equal(fabricItems[0].id, '0.16.10');
   assert.equal(fabricItems[0].minJava, 21);
 
+  const fabric263 = mapFabricLoaderItems(
+    [
+      { loader: { version: '0.19.5', stable: true }, launcherMeta: { min_java_version: 25 } },
+      { loader: { version: '0.20.2-beta', stable: false }, launcherMeta: { min_java_version: 25 } },
+      { loader: { version: '0.20.1', stable: true }, launcherMeta: { min_java_version: 25 } },
+      { loader: { version: '0.16.10', stable: true }, launcherMeta: { min_java_version: 21 } },
+      { loader: { version: '0.18.4', stable: true }, launcherMeta: { min_java_version: 25 } },
+    ],
+    '26.3'
+  );
+  assert.deepEqual(
+    fabric263.map((x) => x.id),
+    ['0.20.1', '0.19.5', '0.20.2-beta']
+  );
+
+  const fabric262Fallback = mapFabricLoaderItems(
+    [
+      { loader: { version: '0.16.10', stable: true } },
+      { loader: { version: '0.18.4', stable: true } },
+    ],
+    '26.2'
+  );
+  assert.deepEqual(
+    fabric262Fallback.map((x) => x.id),
+    ['0.18.4']
+  );
+
   const quiltItems = mapQuiltLoaderItems(
     [
       { loader: { version: '0.29.0-beta.1' }, launcherMeta: { min_java_version: 21 } },

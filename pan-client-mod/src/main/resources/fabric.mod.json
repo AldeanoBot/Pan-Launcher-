@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "panclient",
+  "version": "${version}",
+  "name": "Pan Client FPS",
+  "description": "High-FPS optimization layer for Pan-Launcher that preserves high render distance, culls unseen particles/entities/block-entities, caps unfocused FPS, and provides an in-game settings menu (default Left Shift).",
+  "authors": ["Pan-Launcher"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.panlauncher.client.PanClientMod"
+    ]
+  },
+  "mixins": [
+    "pan-client.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "sodium": "*",
+    "lithium": "*",
+    "entityculling": "*",
+    "immediatelyfast": "*",
+    "ferritecore": "*"
+  }
+}

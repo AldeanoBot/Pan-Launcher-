@@ -16,6 +16,7 @@
   let searchTimer = null;
   let skinsPromise = null;
   let javaOptionsPromise = null;
+  let activePanKeyCaptureCleanup = null;
   const unsubscribers = [];
 
   function lowEndPageSize(kind) {
@@ -29,6 +30,95 @@
   function applyLowEndMode(config) {
     if (typeof document === 'undefined' || !document.body) return;
     document.body.classList.toggle('low-end-mode', Boolean(config && config.general && config.general.lowEndMode));
+  }
+
+  function isLowPowerActive(launchStatus, config) {
+    const closeBehavior = (config && config.general && config.general.closeBehavior) || 'quit';
+    if (closeBehavior !== 'keep') return false;
+    const current = state();
+    const statusName = launchStatus && launchStatus.status;
+    const isActiveLaunch = Boolean(launchStatus && launchStatus.active)
+      || statusName === 'preparing'
+      || statusName === 'starting'
+      || statusName === 'playing'
+      || Boolean(current && current.launch && current.launch.starting);
+    return isActiveLaunch;
+  }
+
+  function applyPlayingLowPowerState(launchStatus, config) {
+    if (typeof document === 'undefined' || !document.body) return false;
+    const active = isLowPowerActive(launchStatus, config);
+    const wasActive = document.body.classList.contains('pan-low-power');
+    document.body.classList.toggle('pan-low-power', active);
+    if (active && !wasActive && Nexus.skinPreview && typeof Nexus.skinPreview.disposeAll === 'function') {
+      try { Nexus.skinPreview.disposeAll(); } catch { /* ignore */ }
+    }
+    return active;
+  }
+
+  function clearPanKeyCapture() {
+    if (typeof activePanKeyCaptureCleanup === 'function') {
+      activePanKeyCaptureCleanup();
+      activePanKeyCaptureCleanup = null;
+    }
+    const current = state();
+    if (current && current.ui) {
+      current.ui.capturingPanClientKey = false;
+    }
+  }
+
+  const BROWSER_CODE_TO_GLFW = Object.freeze({
+    ShiftLeft: { code: 340, id: 'key.keyboard.left.shift', label: 'Shift Izquierdo' },
+    ShiftRight: { code: 344, id: 'key.keyboard.right.shift', label: 'Shift Derecho' },
+    ControlLeft: { code: 341, id: 'key.keyboard.left.control', label: 'Ctrl Izquierdo' },
+    ControlRight: { code: 345, id: 'key.keyboard.right.control', label: 'Ctrl Derecho' },
+    AltLeft: { code: 342, id: 'key.keyboard.left.alt', label: 'Alt Izquierdo' },
+    AltRight: { code: 346, id: 'key.keyboard.right.alt', label: 'Alt Derecho' },
+    Tab: { code: 258, id: 'key.keyboard.tab', label: 'Tab' },
+    CapsLock: { code: 280, id: 'key.keyboard.caps.lock', label: 'Bloq Mayús' },
+    Space: { code: 32, id: 'key.keyboard.space', label: 'Space' },
+    Backquote: { code: 96, id: 'key.keyboard.grave.accent', label: '`' },
+    Minus: { code: 45, id: 'key.keyboard.minus', label: '-' },
+    Equal: { code: 61, id: 'key.keyboard.equal', label: '=' },
+    BracketLeft: { code: 91, id: 'key.keyboard.left.bracket', label: '[' },
+    BracketRight: { code: 93, id: 'key.keyboard.right.bracket', label: ']' },
+    Backslash: { code: 92, id: 'key.keyboard.backslash', label: '\\' },
+    Semicolon: { code: 59, id: 'key.keyboard.semicolon', label: ';' },
+    Quote: { code: 39, id: 'key.keyboard.apostrophe', label: '\'' },
+    Comma: { code: 44, id: 'key.keyboard.comma', label: ',' },
+    Period: { code: 46, id: 'key.keyboard.period', label: '.' },
+    Slash: { code: 47, id: 'key.keyboard.slash', label: '/' },
+    Insert: { code: 260, id: 'key.keyboard.insert', label: 'Insert' },
+    Delete: { code: 261, id: 'key.keyboard.delete', label: 'Delete' },
+    Home: { code: 268, id: 'key.keyboard.home', label: 'Home' },
+    End: { code: 269, id: 'key.keyboard.end', label: 'End' },
+    PageUp: { code: 266, id: 'key.keyboard.page.up', label: 'Page Up' },
+    PageDown: { code: 267, id: 'key.keyboard.page.down', label: 'Page Down' },
+    ArrowRight: { code: 262, id: 'key.keyboard.right', label: 'Right' },
+    ArrowLeft: { code: 263, id: 'key.keyboard.left', label: 'Left' },
+    ArrowDown: { code: 264, id: 'key.keyboard.down', label: 'Down' },
+    ArrowUp: { code: 265, id: 'key.keyboard.up', label: 'Up' }
+  });
+
+  function mapBrowserKeyToGlfw(event) {
+    const code = String((event && event.code) || '');
+    if (BROWSER_CODE_TO_GLFW[code]) return BROWSER_CODE_TO_GLFW[code];
+    const keyMatch = code.match(/^Key([A-Z])$/);
+    if (keyMatch) {
+      const ch = keyMatch[1];
+      return { code: ch.charCodeAt(0), id: `key.keyboard.${ch.toLowerCase()}`, label: ch };
+    }
+    const digitMatch = code.match(/^Digit([0-9])$/);
+    if (digitMatch) {
+      const d = digitMatch[1];
+      return { code: 48 + Number(d), id: `key.keyboard.${d}`, label: d };
+    }
+    const fnMatch = code.match(/^F([1-9]|1[0-2])$/);
+    if (fnMatch) {
+      const n = Number(fnMatch[1]);
+      return { code: 289 + n, id: `key.keyboard.f${n}`, label: `F${n}` };
+    }
+    return null;
   }
 
   function resetPageSizes() {
@@ -121,11 +211,14 @@
 
     const systemStatus = document.querySelector('.topbar-status .status-indicator');
     if (systemStatus) {
-      const label = profile
-        ? `${mode}: ${profile.name}`
-        : auth.canRestore
-          ? `${t('shell.savedSession', null, 'Sesión guardada')} · ${mode}`
-          : t('shell.systemReady', null, 'Sistema listo');
+      const lowPowerOn = typeof document !== 'undefined' && document.body && document.body.classList.contains('pan-low-power');
+      const label = lowPowerOn
+        ? t('shell.lowPowerPlaying', null, 'Minecraft activo · Consumo mínimo')
+        : profile
+          ? `${mode}: ${profile.name}`
+          : auth.canRestore
+            ? `${t('shell.savedSession', null, 'Sesión guardada')} · ${mode}`
+            : t('shell.systemReady', null, 'Sistema listo');
       systemStatus.innerHTML = `<span class="status-dot"></span> ${escapeHtml(label)}`;
     }
 
@@ -156,6 +249,7 @@
       const previousLowEnd = Boolean(state().config && state().config.general && state().config.general.lowEndMode);
       state().config = await Nexus.api.updateConfig(patch);
       applyLowEndMode(state().config);
+      applyPlayingLowPowerState(state().launch && state().launch.status, state().config);
       const nextLowEnd = Boolean(state().config.general.lowEndMode);
       if (previousLowEnd !== nextLowEnd) resetPageSizes();
       refresh();
@@ -257,7 +351,9 @@
     if (!grid || !Nexus.views.skinGrid) return;
     grid.innerHTML = Nexus.views.skinGrid(state());
     hydrateIcons(grid);
-    if (Nexus.skinPreview) Nexus.skinPreview.mountAll(grid);
+    if (Nexus.skinPreview && (!document.body || !document.body.classList.contains('pan-low-power'))) {
+      Nexus.skinPreview.mountAll(grid);
+    }
   }
 
   async function refreshFolders(message) {
@@ -498,6 +594,10 @@
         ? ''
         : (res && res.warning ? res.warning : t('install.noOfficialBuilds', { loader: DIRECT_LOADER_LABELS[loader] || loader, mc: gv }));
       dl.state = 'ready';
+      const curLoaderVer = current.config && current.config.launch && current.config.launch.loaderVersion;
+      if (curLoaderVer && dl.items.length > 0 && !dl.items.some((item) => item && item.id === curLoaderVer)) {
+        applyConfig({ launch: { loaderVersion: null } }).catch(() => {});
+      }
     } catch (error) {
       if (dl.loader !== loader || dl.gameVersion !== gv) return;
       dl.items = [];
@@ -609,6 +709,8 @@
       current.launch.lines = status.lines.slice(-40);
     }
     current.launch.starting = false;
+    applyPlayingLowPowerState(status, current.config);
+    updateShell();
     refreshLaunchPanel();
     setChip('version-chip', status.active ? 'play' : 'cube',
       status.active ? `${status.active.versionId} · ${statusLabel(status.status)}` : currentVersionId());
@@ -974,6 +1076,8 @@
     if (!current) return;
     if (playNode) playNode.disabled = true;
     current.launch.starting = true;
+    applyPlayingLowPowerState(current.launch.status, current.config);
+    updateShell();
     refreshLaunchPanel();
     try {
       const status = await Nexus.api.launch.start();
@@ -981,6 +1085,8 @@
       toast(t('msg.startingMc', { ver: status.active ? status.active.versionId : current.config.launch.versionId }));
     } catch (error) {
       current.launch.starting = false;
+      applyPlayingLowPowerState(current.launch.status, current.config);
+      updateShell();
       refreshLaunchPanel();
       toast(error.message, 'error');
     }
@@ -1935,6 +2041,96 @@
         break;
       }
 
+      case 'perf-apply-options-now': {
+        if (!Nexus.perfEngine) break;
+        const evaluated = Nexus.perfEngine.evaluateFromConfig(current.config);
+        const panClientJson = typeof Nexus.perfEngine.generatePanClientJson === 'function'
+          ? Nexus.perfEngine.generatePanClientJson(evaluated.panClient)
+          : JSON.stringify(evaluated.panClient || {}, null, 2);
+        let appliedDirect = false;
+        try {
+          const res = await fetch('/api/local/apply-options', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              optionsTxt: evaluated.optionsTxt,
+              panClientJson,
+              panClientConfig: evaluated.panClient
+            })
+          });
+          if (res.ok) {
+            const payload = await res.json().catch(() => null);
+            if (payload && payload.ok) {
+              appliedDirect = true;
+              if (Nexus.api.performance && typeof Nexus.api.performance.markOptionsPendingApply === 'function') {
+                Nexus.api.performance.markOptionsPendingApply(false);
+              }
+            }
+          }
+        } catch {
+          // Local host not active in browser preview; queue for next launch
+        }
+        if (appliedDirect) {
+          toast(t('msg.optionsAppliedNow'));
+        } else {
+          if (Nexus.api.performance && typeof Nexus.api.performance.markOptionsPendingApply === 'function') {
+            Nexus.api.performance.markOptionsPendingApply(true);
+          }
+          toast(t('msg.optionsApplyQueued'));
+        }
+        break;
+      }
+
+      case 'pan-client-set-key': {
+        const keyCode = Number(node.getAttribute('data-key-code'));
+        const keyName = String(node.getAttribute('data-key-id') || '').trim();
+        if (!Number.isInteger(keyCode) || !keyName) break;
+        clearPanKeyCapture();
+        const presets = (Nexus.perfEngine && Nexus.perfEngine.PAN_CLIENT_KEY_PRESETS) || [];
+        const matched = presets.find((p) => p.code === keyCode);
+        const keyLabel = keyCode === 340
+          ? t('panClient.keyLeftShift', null, 'Shift Izquierdo')
+          : ((matched && matched.label) || keyName);
+        await applyConfig(
+          { performance: { panClient: { menuKeyCode: keyCode, menuKeyName: keyName } } },
+          t('msg.panClientKeySaved', { key: keyLabel })
+        );
+        break;
+      }
+
+      case 'pan-client-capture-key': {
+        if (current.ui && current.ui.capturingPanClientKey) {
+          clearPanKeyCapture();
+          refresh();
+          break;
+        }
+        clearPanKeyCapture();
+        current.ui.capturingPanClientKey = true;
+        refresh();
+        const onCaptureKey = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.key === 'Escape') {
+            clearPanKeyCapture();
+            refresh();
+            return;
+          }
+          const mapped = mapBrowserKeyToGlfw(ev);
+          if (!mapped) return;
+          clearPanKeyCapture();
+          const keyLabel = mapped.code === 340
+            ? t('panClient.keyLeftShift', null, 'Shift Izquierdo')
+            : mapped.label;
+          applyConfig(
+            { performance: { panClient: { menuKeyCode: mapped.code, menuKeyName: mapped.id } } },
+            t('msg.panClientKeySaved', { key: keyLabel })
+          );
+        };
+        window.addEventListener('keydown', onCaptureKey, true);
+        activePanKeyCaptureCleanup = () => window.removeEventListener('keydown', onCaptureKey, true);
+        break;
+      }
+
       case 'perf-export-mrpack': {
         if (!Nexus.perfEngine) break;
         const evaluated = Nexus.perfEngine.evaluateFromConfig(current.config);
@@ -2397,6 +2593,22 @@
         const mb = Number(target.value);
         const label = document.getElementById('perf-ram-val');
         if (label) label.textContent = `${Math.round((mb / 1024) * 10) / 10} GB (${mb} MB)`;
+      } else if (target.classList && target.classList.contains('pan-client-range')) {
+        const field = target.getAttribute('data-pan-field');
+        const val = Number(target.value);
+        if (field === 'particleDensityPercent') {
+          const el = document.getElementById('pan-particle-val');
+          if (el) el.textContent = `${val}%`;
+        } else if (field === 'entityMaxDistance') {
+          const el = document.getElementById('pan-entity-dist-val');
+          if (el) el.textContent = `${val} m`;
+        } else if (field === 'blockEntityMaxDistance') {
+          const el = document.getElementById('pan-block-entity-val');
+          if (el) el.textContent = `${val} m`;
+        } else if (field === 'unfocusedFpsCap') {
+          const el = document.getElementById('pan-unfocused-val');
+          if (el) el.textContent = val === 0 ? t('panClient.noCap', null, 'Sin límite') : `${val} FPS`;
+        }
       }
     });
 
@@ -2449,14 +2661,44 @@
           const value = invert ? !target.checked : target.checked;
           applyConfig({ performance: { [flag]: value } });
         }
+      } else if (target.classList && target.classList.contains('pan-client-range')) {
+        const field = target.getAttribute('data-pan-field');
+        if (field) {
+          applyConfig({ performance: { panClient: { [field]: Number(target.value) } } });
+        }
+      } else if (target.classList && target.classList.contains('pan-client-flag')) {
+        const flag = target.getAttribute('data-pan-flag');
+        if (flag && Nexus.perfEngine) {
+          const patchPerf = { panClient: { [flag]: Boolean(target.checked) } };
+          if (flag === 'enabled') {
+            const currentPerf = Nexus.perfEngine.normalizePerfState(state().config);
+            const nextSet = new Set(currentPerf.enabledIds);
+            if (target.checked) nextSet.add('pan-client');
+            else nextSet.delete('pan-client');
+            patchPerf.modIds = [...nextSet];
+          }
+          applyConfig({ performance: patchPerf });
+        }
       } else if (target.classList && target.classList.contains('perf-mod-checkbox')) {
         const modId = target.getAttribute('data-mod-id');
         if (modId && Nexus.perfEngine) {
           const currentPerf = Nexus.perfEngine.normalizePerfState(state().config);
           const nextSet = new Set(currentPerf.enabledIds);
-          if (target.checked) nextSet.add(modId);
-          else nextSet.delete(modId);
-          applyConfig({ performance: { modIds: [...nextSet] } });
+          if (target.checked) {
+            nextSet.add(modId);
+            if (modId === 'vulkanmod') {
+              ['sodium', 'sodium-extra', 'reeses-sodium-options', 'nvidium'].forEach((id) => nextSet.delete(id));
+            } else if (['sodium', 'sodium-extra', 'reeses-sodium-options', 'nvidium'].includes(modId)) {
+              nextSet.delete('vulkanmod');
+            }
+          } else {
+            nextSet.delete(modId);
+          }
+          const patchPerf = { modIds: [...nextSet] };
+          if (modId === 'pan-client') {
+            patchPerf.panClient = { enabled: Boolean(target.checked) };
+          }
+          applyConfig({ performance: patchPerf });
         }
       } else if (target.id === 'loader-base') {
         const loader = loaderForView(Nexus.router.current) || target.getAttribute('data-loader');
@@ -2706,6 +2948,7 @@
       Nexus.state.loaders.progress = loaderProgressFromStatus(loaderStatus);
 
       applyLowEndMode(config);
+      applyPlayingLowPowerState(launchStatus, config);
       applyLogo(logoInfo);
       if (Nexus.i18n && typeof Nexus.i18n.hydrateShell === 'function') {
         Nexus.i18n.hydrateShell();
@@ -2724,6 +2967,7 @@
         }));
       }
       const onViewChange = () => {
+        clearPanKeyCapture();
         const view = Nexus.router.current;
         const loader = loaderForView(view);
         cancelPendingSearch();
@@ -2750,12 +2994,16 @@
       if (Nexus.router.current === 'resourcepacks') refreshResourcePacks().catch(() => {});
       if (Nexus.router.current === 'skins') ensureSkins(false).catch(() => {});
       window.addEventListener('pagehide', () => {
+        clearPanKeyCapture();
         cancelPendingSearch();
         for (const dispose of unsubscribers.splice(0)) {
           try { dispose(); } catch { /* La ventana ya se está cerrando. */ }
         }
       }, { once: true });
       const refreshApkStatus = () => {
+        if (typeof document !== 'undefined' && document.body && document.body.classList.contains('pan-low-power')) {
+          return Promise.resolve();
+        }
         if (!window.location || window.location.hostname === 'appassets.androidplatform.net') {
           return Promise.resolve();
         }

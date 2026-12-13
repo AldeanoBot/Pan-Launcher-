@@ -95,6 +95,10 @@ describe('modCompatibility', () => {
     assert.equal(matchesMcVersionRange('1.21.4', '[1.21.4]'), true);
     assert.equal(matchesMcVersionRange('1.21.3', '[1.21.4]'), false);
     assert.equal(matchesMcVersionRange('1.21.4', ['1.21.3', '1.21.4']), true);
+    assert.equal(matchesMcVersionRange('26.2', '>=26.1 <27'), true);
+    assert.equal(matchesMcVersionRange('26.3', '>=26.1 <27'), true);
+    assert.equal(matchesMcVersionRange('26.0', '>=26.1 <27'), false);
+    assert.equal(matchesMcVersionRange('27.0', '>=26.1 <27'), false);
   });
 
   it('extracts metadata from Fabric, Forge TOML, NeoForge TOML, Quilt, mcmod.info, and filename fallback', () => {

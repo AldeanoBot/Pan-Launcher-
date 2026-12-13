@@ -42,12 +42,14 @@ import {
   mapMojangManifest,
   mapNeoforgeLoaderItems,
   mapQuiltLoaderItems,
+  requiredJavaForVersion,
 } from './src/utils/panBackend';
 import {
   detectModConflicts,
   estimatePerformance,
   generateJvmArgs,
   generateOptionsTxt,
+  generatePanClientJson,
 } from './src/utils/fpsEngine';
 import {
   INITIAL_MODS,
@@ -639,18 +641,47 @@ async function startServer() {
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     next();
   });
-  const MODRINTH_SLUGS: Record<string, { slug: string; name: string }> = {
-    sodium: { slug: 'sodium', name: 'Sodium' },
-    lithium: { slug: 'lithium', name: 'Lithium' },
-    immediatelyfast: { slug: 'immediatelyfast', name: 'ImmediatelyFast' },
-    ferritecore: { slug: 'ferrite-core', name: 'FerriteCore' },
-    entityculling: { slug: 'entityculling', name: 'EntityCulling' },
-    modernfix: { slug: 'modernfix', name: 'ModernFix' },
-    moreculling: { slug: 'moreculling', name: 'MoreCulling' },
-    krypton: { slug: 'krypton', name: 'Krypton' },
-    c2me: { slug: 'c2me-fabric', name: 'C2ME' },
-    nvidium: { slug: 'nvidium', name: 'Nvidium' },
-    vulkanmod: { slug: 'vulkanmod', name: 'VulkanMod' },
+  const MODRINTH_SLUGS: Record<string, { slug: string; name: string; projectId?: string }> = {
+    sodium: { slug: 'sodium', name: 'Sodium', projectId: 'AANobbMI' },
+    'sodium-extra': { slug: 'sodium-extra', name: 'Sodium Extra', projectId: 'PtjYWJkn' },
+    'reeses-sodium-options': { slug: 'reeses-sodium-options', name: "Reese's Sodium Options", projectId: 'Bh37bMuy' },
+    lithium: { slug: 'lithium', name: 'Lithium', projectId: 'gvQqBUqZ' },
+    immediatelyfast: { slug: 'immediatelyfast', name: 'ImmediatelyFast', projectId: '5ZwdcRci' },
+    ferritecore: { slug: 'ferrite-core', name: 'FerriteCore', projectId: 'uXXizFIs' },
+    'ferrite-core': { slug: 'ferrite-core', name: 'FerriteCore', projectId: 'uXXizFIs' },
+    entityculling: { slug: 'entityculling', name: 'EntityCulling', projectId: 'NNAgCjsB' },
+    modernfix: { slug: 'modernfix', name: 'ModernFix', projectId: 'nmDcB62a' },
+    moreculling: { slug: 'moreculling', name: 'MoreCulling', projectId: '51shyZVL' },
+    krypton: { slug: 'krypton', name: 'Krypton', projectId: 'fQEb0iXm' },
+    badoptimizations: { slug: 'badoptimizations', name: 'BadOptimizations', projectId: 'g96Z4WVZ' },
+    noisium: { slug: 'noisium', name: 'Noisium', projectId: 'KuNuinty' },
+    threadtweak: { slug: 'threadtweak', name: 'ThreadTweak', projectId: 'W6ROVD0G' },
+    'dynamic-fps': { slug: 'dynamic-fps', name: 'Dynamic FPS', projectId: 'LQ3K71Q1' },
+    scalablelux: { slug: 'scalablelux', name: 'ScalableLux', projectId: 'UMxybHE8' },
+    c2me: { slug: 'c2me-fabric', name: 'C2ME', projectId: 'VSNURh3q' },
+    'c2me-fabric': { slug: 'c2me-fabric', name: 'C2ME', projectId: 'VSNURh3q' },
+    nvidium: { slug: 'nvidium', name: 'Nvidium', projectId: 'SfMw2IZN' },
+    vulkanmod: { slug: 'vulkanmod', name: 'VulkanMod', projectId: 'JYQHzJyQ' },
+  };
+
+  const MODRINTH_CANONICAL_IDS: Record<string, { projectId: string; name: string }> = {
+    'fabric-api': { projectId: 'P7dR8mSH', name: 'Fabric API' },
+    P7dR8mSH: { projectId: 'P7dR8mSH', name: 'Fabric API' },
+    sodium: { projectId: 'AANobbMI', name: 'Sodium' },
+    AANobbMI: { projectId: 'AANobbMI', name: 'Sodium' },
+    'sodium-extra': { projectId: 'PtjYWJkn', name: 'Sodium Extra' },
+    PtjYWJkn: { projectId: 'PtjYWJkn', name: 'Sodium Extra' },
+    'reeses-sodium-options': { projectId: 'Bh37bMuy', name: "Reese's Sodium Options" },
+    Bh37bMuy: { projectId: 'Bh37bMuy', name: "Reese's Sodium Options" },
+    lithium: { projectId: 'gvQqBUqZ', name: 'Lithium' },
+    gvQqBUqZ: { projectId: 'gvQqBUqZ', name: 'Lithium' },
+    ferritecore: { projectId: 'uXXizFIs', name: 'FerriteCore' },
+    'ferrite-core': { projectId: 'uXXizFIs', name: 'FerriteCore' },
+    uXXizFIs: { projectId: 'uXXizFIs', name: 'FerriteCore' },
+    'cloth-config': { projectId: '9s6osm5g', name: 'Cloth Config' },
+    '9s6osm5g': { projectId: '9s6osm5g', name: 'Cloth Config' },
+    architectury: { projectId: 'lhGA9TYQ', name: 'Architectury API' },
+    lhGA9TYQ: { projectId: 'lhGA9TYQ', name: 'Architectury API' },
   };
 
   interface ModrinthFileEntry {
@@ -661,6 +692,24 @@ async function startServer() {
     sha512: string;
     sha1: string;
     size: number;
+  }
+
+  interface ModrinthApiVersion {
+    id?: string;
+    project_id?: string;
+    version_type?: string;
+    files?: Array<{
+      url: string;
+      filename: string;
+      primary?: boolean;
+      size?: number;
+      hashes?: { sha512?: string; sha1?: string };
+    }>;
+    dependencies?: Array<{
+      dependency_type?: string;
+      project_id?: string | null;
+      version_id?: string | null;
+    }>;
   }
 
   async function resolveModsFromModrinth(
@@ -678,51 +727,116 @@ async function startServer() {
           : low === 'quilt'
             ? 'quilt'
             : 'fabric';
-    const targets = modIds.filter((id) => MODRINTH_SLUGS[id]);
-    const results = await Promise.all(
-      targets.map(async (id): Promise<ModrinthFileEntry | null> => {
-        const meta = MODRINTH_SLUGS[id];
-        try {
-          const url = `https://api.modrinth.com/v2/project/${meta.slug}/version?game_versions=${encodeURIComponent(
-            JSON.stringify([mcVersion])
-          )}&loaders=${encodeURIComponent(JSON.stringify([loaderSlug]))}`;
+    const hasSodium = modIds.includes('sodium');
+    const useVulkanOnly = modIds.includes('vulkanmod') && !hasSodium;
+    const sodiumFamily = new Set(['sodium', 'sodium-extra', 'reeses-sodium-options', 'nvidium']);
+    const rawTargets = modIds.filter((id) => {
+      if (!MODRINTH_SLUGS[id]) return false;
+      if (id === 'vulkanmod' && hasSodium) return false;
+      if (useVulkanOnly && sodiumFamily.has(id)) return false;
+      return true;
+    });
+    if (rawTargets.length === 0) return [];
+    // Resolve Nvidium before Sodium so pinned Sodium requirements apply immediately
+    const targets = [...rawTargets].sort((a, b) => (a === 'nvidium' ? -1 : b === 'nvidium' ? 1 : 0));
+
+    interface QueueTask {
+      key: string;
+      id: string;
+      name: string;
+      versionId?: string;
+    }
+    const queue: QueueTask[] = [];
+    if (loaderSlug === 'fabric') {
+      queue.push({ key: 'P7dR8mSH', id: 'fabric-api', name: 'Fabric API' });
+    }
+    for (const id of targets) {
+      const meta = MODRINTH_SLUGS[id];
+      queue.push({ key: meta.projectId || meta.slug, id, name: meta.name });
+    }
+
+    const visitedUnpinned = new Set<string>();
+    const pinnedVersionByProject = new Map<string, string>();
+    const resolvedByProject = new Map<string, ModrinthFileEntry>();
+    const fetchOpts = { headers: { 'User-Agent': 'PanLauncher/2.4 (https://pan-launcher.local)' } };
+
+    while (queue.length > 0 && resolvedByProject.size < 28) {
+      const task = queue.shift()!;
+      const mapped = MODRINTH_CANONICAL_IDS[task.key];
+      const canonKey = mapped ? mapped.projectId : task.key;
+      const displayName = mapped ? mapped.name : task.name;
+
+      if (task.versionId) {
+        if (pinnedVersionByProject.get(canonKey) === task.versionId) continue;
+        pinnedVersionByProject.set(canonKey, task.versionId);
+      } else {
+        if (visitedUnpinned.has(canonKey) || pinnedVersionByProject.has(canonKey)) continue;
+      }
+      visitedUnpinned.add(canonKey);
+
+      try {
+        let preferred: ModrinthApiVersion | null = null;
+        if (task.versionId) {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 3500);
-          const resp = await fetch(url, {
-            headers: { 'User-Agent': 'PanLauncher/1.0 (https://pan-launcher.local)' },
+          const timer = setTimeout(() => controller.abort(), 4500);
+          const resp = await fetch(`https://api.modrinth.com/v2/version/${encodeURIComponent(task.versionId)}`, {
+            ...fetchOpts,
             signal: controller.signal,
           });
           clearTimeout(timer);
-          if (!resp.ok) return null;
-          const versions = (await resp.json()) as Array<{
-            version_type?: string;
-            files?: Array<{
-              url: string;
-              filename: string;
-              primary?: boolean;
-              size?: number;
-              hashes?: { sha512?: string; sha1?: string };
-            }>;
-          }>;
-          if (!Array.isArray(versions) || versions.length === 0) return null;
-          const preferred = versions.find((v) => v.version_type === 'release') || versions[0];
-          const file = preferred.files?.find((f) => f.primary) || preferred.files?.[0];
-          if (!file?.url || !file?.filename) return null;
-          return {
-            id,
-            name: meta.name,
+          if (resp.ok) {
+            preferred = (await resp.json()) as ModrinthApiVersion;
+          }
+        } else {
+          const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(canonKey)}/version?game_versions=${encodeURIComponent(
+            JSON.stringify([mcVersion])
+          )}&loaders=${encodeURIComponent(JSON.stringify([loaderSlug]))}`;
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 4500);
+          const resp = await fetch(url, { ...fetchOpts, signal: controller.signal });
+          clearTimeout(timer);
+          if (resp.ok) {
+            const versions = (await resp.json()) as ModrinthApiVersion[];
+            if (Array.isArray(versions) && versions.length > 0) {
+              preferred = versions.find((v) => v.version_type === 'release') || versions[0];
+            }
+          }
+        }
+        if (!preferred) continue;
+        const actualProj = preferred.project_id || canonKey;
+        visitedUnpinned.add(actualProj);
+        const file = preferred.files?.find((f) => f.primary) || preferred.files?.[0];
+        if (file?.url && file?.filename) {
+          resolvedByProject.set(actualProj, {
+            id: task.id,
+            name: displayName,
             filename: file.filename,
             url: file.url,
             sha512: file.hashes?.sha512 || '',
             sha1: file.hashes?.sha1 || '',
             size: file.size || 0,
-          };
-        } catch {
-          return null;
+          });
         }
-      })
-    );
-    return results.filter((r): r is ModrinthFileEntry => r !== null);
+        for (const dep of preferred.dependencies || []) {
+          if (dep.dependency_type !== 'required') continue;
+          const depProj = dep.project_id ? String(dep.project_id) : '';
+          const depVer = dep.version_id ? String(dep.version_id) : undefined;
+          const depKey = depProj || depVer || '';
+          if (!depKey) continue;
+          const depCanon = MODRINTH_CANONICAL_IDS[depKey]?.projectId || depKey;
+          if (depVer) {
+            if (pinnedVersionByProject.get(depCanon) !== depVer) {
+              queue.push({ key: depCanon, id: depProj || depVer, name: MODRINTH_CANONICAL_IDS[depCanon]?.name || depCanon, versionId: depVer });
+            }
+          } else if (!visitedUnpinned.has(depCanon) && !pinnedVersionByProject.has(depCanon)) {
+            queue.push({ key: depCanon, id: depCanon, name: MODRINTH_CANONICAL_IDS[depCanon]?.name || depCanon });
+          }
+        }
+      } catch {
+        // Ignore transient mod lookup failure and continue remaining mods
+      }
+    }
+    return [...resolvedByProject.values()];
   }
 
   // Register Android pack exporter with larger payload cap before the global 1MB parser
@@ -849,6 +963,16 @@ async function startServer() {
 
       zip.file('options.txt', optionsTxt);
       zip.file('pan-jvm-args.txt', jvmArgsText);
+      zip.file('config/pan-client.json', generatePanClientJson(body.panClient));
+      const panClientJarPath = path.resolve(__dirname, 'public/assets/mods/pan-client.jar');
+      if (loader.toLowerCase() === 'fabric' && modIds.includes('pan-client') && fs.existsSync(panClientJarPath)) {
+        try {
+          zip.file('mods/pan-client.jar', fs.readFileSync(panClientJarPath));
+          addedModFiles.push('pan-client.jar');
+        } catch {
+          // Ignore unreadable bundled mod jar
+        }
+      }
       zip.file('INSTALAR_EN_ANDROID.html', installGuideHtml);
       zip.file('LEEME_LAUNCHER_MOBILE.txt', readmeText);
 
@@ -1106,14 +1230,24 @@ async function startServer() {
     const resolved = await resolveModsFromModrinth(modIds, mcVersion, loader);
     const dependencies: Record<string, string> = { minecraft: mcVersion };
     const lowLoader = loader.toLowerCase();
+    const reqLoaderVersion = typeof req.body?.loaderVersion === 'string' ? req.body.loaderVersion.trim().slice(0, 64) : '';
+    let resolvedLoaderVer = reqLoaderVersion;
+    if (!resolvedLoaderVer && lowLoader !== 'vanilla') {
+      try {
+        const cat = await getPanLoaderCatalog(lowLoader as 'fabric' | 'quilt' | 'forge' | 'neoforge', mcVersion);
+        if (cat.items.length > 0) resolvedLoaderVer = cat.items[0].id;
+      } catch {
+        // Fallback below
+      }
+    }
     if (lowLoader === 'neoforge') {
-      dependencies['neoforge'] = '21.4.0-beta';
+      dependencies['neoforge'] = resolvedLoaderVer || '21.4.0-beta';
     } else if (lowLoader === 'forge') {
-      dependencies['forge'] = '54.1.0';
+      dependencies['forge'] = resolvedLoaderVer || '54.1.0';
     } else if (lowLoader === 'quilt') {
-      dependencies['quilt-loader'] = '0.28.0';
+      dependencies['quilt-loader'] = resolvedLoaderVer || '0.28.0';
     } else if (lowLoader === 'fabric') {
-      dependencies['fabric-loader'] = '0.16.10';
+      dependencies['fabric-loader'] = resolvedLoaderVer || (requiredJavaForVersion(mcVersion) >= 25 ? '0.20.1' : '0.16.14');
     }
 
     const indexJson = {
@@ -1142,6 +1276,17 @@ async function startServer() {
     }
     if (jvmArgs) {
       zip.file('overrides/pan-launcher-jvm-args.txt', jvmArgs);
+    }
+    if (lowLoader === 'fabric' && modIds.includes('pan-client')) {
+      zip.file('overrides/config/pan-client.json', generatePanClientJson(req.body?.panClient));
+      const panClientJarPath = path.resolve(__dirname, 'public/assets/mods/pan-client.jar');
+      if (fs.existsSync(panClientJarPath)) {
+        try {
+          zip.file('overrides/mods/pan-client.jar', fs.readFileSync(panClientJarPath));
+        } catch {
+          // Ignore unreadable bundled jar
+        }
+      }
     }
 
     const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
@@ -1358,7 +1503,7 @@ async function startServer() {
         try {
           if (!cachedAndroidStarterJars || Date.now() - cachedAndroidStarterJars.fetchedAt > 15 * 60 * 1000) {
             const starterEntries = await Promise.race([
-              resolveModsFromModrinth(['sodium', 'lithium', 'ferritecore'], '1.21.4', 'Fabric'),
+              resolveModsFromModrinth(['sodium', 'lithium', 'ferritecore', 'entityculling', 'immediatelyfast', 'dynamic-fps'], '1.21.4', 'Fabric'),
               new Promise<ModrinthFileEntry[]>((resolve) => setTimeout(() => resolve([]), 2600)),
             ]);
             const jars: Array<{ filename: string; buf: Buffer }> = [];

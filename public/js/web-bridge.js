@@ -43,8 +43,8 @@
       alwaysPreTouch: false,
       stringDeduplication: false,
       parallelThreads: 4,
-      renderDistance: 5,
-      simulationDistance: 5,
+      renderDistance: 12,
+      simulationDistance: 6,
       maxFps: 260,
       graphicsMode: 'fast',
       smoothLighting: false,
@@ -53,7 +53,7 @@
       clouds: 'off',
       vsync: false,
       biomeBlend: 0,
-      entityDistanceScaling: 60,
+      entityDistanceScaling: 95,
       guiScale: 2,
       fullbright: true,
       rawMouseInput: true,
@@ -63,13 +63,40 @@
       disableVisualEffects: false,
       disableTelemetry: true,
       modIds: [
+        'pan-client',
         'sodium',
+        'sodium-extra',
+        'reeses-sodium-options',
         'lithium',
         'ferritecore',
         'entityculling',
+        'immediatelyfast',
+        'moreculling',
         'modernfix',
-        'krypton'
-      ]
+        'krypton',
+        'badoptimizations',
+        'noisium',
+        'threadtweak',
+        'dynamic-fps',
+        'scalablelux'
+      ],
+      panClient: {
+        enabled: true,
+        menuKeyCode: 340,
+        menuKeyName: 'key.keyboard.left.shift',
+        particleCulling: true,
+        particleDensityPercent: 35,
+        entityCulling: true,
+        entityMaxDistance: 64,
+        blockEntityCulling: true,
+        blockEntityMaxDistance: 48,
+        fastHudBatching: true,
+        unfocusedFpsCap: 15,
+        showFpsHud: true,
+        showFrametimeHud: true,
+        showCoordsHud: false,
+        toggleSprint: true
+      }
     }
   });
 
@@ -138,7 +165,15 @@
     if (!patch || typeof patch !== 'object') return next;
     for (const section of Object.keys(DEFAULT_CONFIG)) {
       if (patch[section] && typeof patch[section] === 'object' && !Array.isArray(patch[section])) {
-        next[section] = { ...next[section], ...patch[section] };
+        if (section === 'performance' && patch.performance.panClient && typeof patch.performance.panClient === 'object') {
+          const mergedPanClient = {
+            ...(next.performance && next.performance.panClient ? next.performance.panClient : DEFAULT_CONFIG.performance.panClient),
+            ...patch.performance.panClient
+          };
+          next.performance = { ...next.performance, ...patch.performance, panClient: mergedPanClient };
+        } else {
+          next[section] = { ...next[section], ...patch[section] };
+        }
       }
     }
     return next;
@@ -151,6 +186,8 @@
         const fresh = defaultStore();
         fresh.perfSafetyMigratedV2 = true;
         fresh.perfPresetRebalancedV3 = true;
+        fresh.perfHighVisionV4 = true;
+        fresh.optionsPendingApply = false;
         return fresh;
       }
       const parsed = JSON.parse(raw);
@@ -167,46 +204,53 @@
         customMods: Array.isArray(parsed && parsed.customMods) ? parsed.customMods : [],
         resourcePacks: Array.isArray(parsed && parsed.resourcePacks) ? parsed.resourcePacks : [],
         skinOverrides: (parsed && parsed.skinOverrides) || {},
-        optionsPresets: (parsed && parsed.optionsPresets) || {}
+        optionsPresets: (parsed && parsed.optionsPresets) || {},
+        optionsPendingApply: Boolean(parsed && parsed.optionsPendingApply)
       };
       if (!parsed || !parsed.perfSafetyMigratedV2) {
-        if (loaded.config && loaded.config.performance && Array.isArray(loaded.config.performance.modIds)) {
-          loaded.config.performance.modIds = loaded.config.performance.modIds.filter(
-            (id) => id !== 'immediatelyfast' && id !== 'moreculling'
-          );
-        }
-        if (loaded.config && loaded.config.performance && loaded.config.performance.gc === 'ZGC') {
-          loaded.config.performance.alwaysPreTouch = false;
-        }
         loaded.perfSafetyMigratedV2 = true;
       }
       if (!parsed || !parsed.perfPresetRebalancedV3) {
-        const perfCfg = loaded.config && loaded.config.performance;
-        if (perfCfg && perfCfg.presetId === 'pvp') {
-          Object.assign(perfCfg, {
-            renderDistance: 5,
-            simulationDistance: 5,
-            biomeBlend: 0,
-            entityDistanceScaling: 60
-          });
-        } else if (perfCfg && perfCfg.presetId === 'potato') {
-          Object.assign(perfCfg, {
-            renderDistance: 2,
-            simulationDistance: 5,
-            biomeBlend: 0,
-            entityDistanceScaling: 50,
-            viewBobbing: false,
-            mipmapZero: true,
-            disableVisualEffects: true
-          });
-        }
         loaded.perfPresetRebalancedV3 = true;
+      }
+      if (!parsed || !parsed.perfHighVisionV4) {
+        const perfCfg = loaded.config && loaded.config.performance;
+        if (perfCfg) {
+          if (perfCfg.presetId === 'pvp' && Number(perfCfg.renderDistance || 0) <= 6) {
+            perfCfg.renderDistance = 12;
+            perfCfg.simulationDistance = 6;
+            perfCfg.entityDistanceScaling = 95;
+          } else if (perfCfg.presetId === 'potato' && Number(perfCfg.renderDistance || 0) <= 4) {
+            perfCfg.renderDistance = 10;
+            perfCfg.simulationDistance = 5;
+            perfCfg.entityDistanceScaling = 85;
+          } else if (perfCfg.presetId === 'survival' && Number(perfCfg.renderDistance || 0) <= 14) {
+            perfCfg.renderDistance = 16;
+            perfCfg.simulationDistance = 8;
+            perfCfg.entityDistanceScaling = 100;
+          }
+          if (Array.isArray(perfCfg.modIds) && perfCfg.presetId !== 'vanilla' && !perfCfg.modIds.includes('vulkanmod')) {
+            const expanded = new Set(perfCfg.modIds);
+            for (const id of DEFAULT_CONFIG.performance.modIds) {
+              expanded.add(id);
+            }
+            perfCfg.modIds = [...expanded];
+          }
+          perfCfg.panClient = {
+            ...DEFAULT_CONFIG.performance.panClient,
+            ...(perfCfg.panClient && typeof perfCfg.panClient === 'object' ? perfCfg.panClient : {})
+          };
+          loaded.optionsPendingApply = true;
+        }
+        loaded.perfHighVisionV4 = true;
       }
       return loaded;
     } catch {
       const fresh = defaultStore();
       fresh.perfSafetyMigratedV2 = true;
       fresh.perfPresetRebalancedV3 = true;
+      fresh.perfHighVisionV4 = true;
+      fresh.optionsPendingApply = false;
       return fresh;
     }
   }
@@ -817,8 +861,35 @@
     return { raw, mcVersion: raw, loader: null, loaderVersion: null, isComposite: false };
   }
 
+  function parseSemverTuple(raw) {
+    const clean = String(raw || '').trim().split('+')[0];
+    const [core, pre] = clean.split('-');
+    const nums = core.split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : 0));
+    while (nums.length < 3) nums.push(0);
+    return { nums: nums.slice(0, 3), isPre: Boolean(pre) };
+  }
+
+  function compareSemverDesc(a, b) {
+    const pa = parseSemverTuple(a);
+    const pb = parseSemverTuple(b);
+    for (let i = 0; i < 3; i += 1) {
+      if (pa.nums[i] !== pb.nums[i]) return pb.nums[i] - pa.nums[i];
+    }
+    if (pa.isPre !== pb.isPre) return pa.isPre ? 1 : -1;
+    return String(b).localeCompare(String(a));
+  }
+
+  function isFabricLoaderAtLeast(ver, minTuple) {
+    const p = parseSemverTuple(ver).nums;
+    for (let i = 0; i < 3; i += 1) {
+      if (p[i] > minTuple[i]) return true;
+      if (p[i] < minTuple[i]) return false;
+    }
+    return true;
+  }
+
   function sortLoaderItemsStableFirst(loader, items, gameVersion) {
-    const clean = (Array.isArray(items) ? items : [])
+    let clean = (Array.isArray(items) ? items : [])
       .map((x) => {
         const id = String((x && (x.id || x.loaderVersion || x.label)) || '').trim();
         if (!id) return null;
@@ -832,9 +903,20 @@
       })
       .filter(Boolean);
     if (loader === 'fabric') {
-      const stable = clean.filter((x) => x.stable);
-      const unstable = clean.filter((x) => !x.stable);
-      return [...stable, ...unstable];
+      if (gameVersion && requiredJavaFor(gameVersion) >= 25) {
+        const safe = clean.filter((x) => isFabricLoaderAtLeast(x.id, [0, 19, 5]));
+        if (safe.length > 0) {
+          clean = safe;
+        } else {
+          const fb = clean.filter((x) => isFabricLoaderAtLeast(x.id, [0, 18, 4]));
+          if (fb.length > 0) clean = fb;
+        }
+      }
+      clean.sort((a, b) => {
+        if (a.stable !== b.stable) return a.stable ? -1 : 1;
+        return compareSemverDesc(a.id, b.id);
+      });
+      return clean;
     }
     return clean;
   }
@@ -1101,12 +1183,24 @@
     config: Object.freeze({
       get: async () => clone(store.config),
       update: async (patch) => {
+        const videoKeys = [
+          'presetId', 'renderDistance', 'simulationDistance', 'maxFps', 'graphicsMode',
+          'smoothLighting', 'entityShadows', 'particles', 'clouds', 'vsync', 'biomeBlend',
+          'entityDistanceScaling', 'guiScale', 'fullbright', 'rawMouseInput', 'lowFireOverlay',
+          'viewBobbing', 'mipmapZero', 'disableVisualEffects', 'disableTelemetry'
+        ];
+        if (patch && patch.performance && typeof patch.performance === 'object') {
+          if (videoKeys.some((k) => Object.prototype.hasOwnProperty.call(patch.performance, k))) {
+            store.optionsPendingApply = true;
+          }
+        }
         store.config = mergeConfig(store.config, patch);
         saveStore();
         return clone(store.config);
       },
       reset: async () => {
         store.config = clone(DEFAULT_CONFIG);
+        store.optionsPendingApply = true;
         saveStore();
         return clone(store.config);
       }
@@ -1882,6 +1976,9 @@
           }
         }
         const loader = LOADER_CAPS[String(rawLoader || 'vanilla').toLowerCase()] || 'Vanilla';
+        if (loader === 'Fabric' && loaderVersion && requiredJavaFor(mcVersion) >= 25 && !isFabricLoaderAtLeast(loaderVersion, [0, 19, 5])) {
+          loaderVersion = null;
+        }
         const ramMb = activeInst ? activeInst.ramMb : (store.config.launch.ramMb || 4096);
         const perfEval = window.Nexus && window.Nexus.perfEngine
           ? window.Nexus.perfEngine.evaluateFromConfig(store.config)
@@ -1921,6 +2018,7 @@
           ? rpackInspector.applyResourcePacksToOptionsTxt(baseOptionsTxt, enabledResourcePacks, mcVersion, incompatibleResourcePacks)
           : baseOptionsTxt;
         const resolvedJavaPath = (activeInst && activeInst.javaPath) || store.config.launch.javaPath || '';
+        const optionsApplyMode = store.optionsPendingApply ? 'apply' : 'init';
 
         const payload = {
           profileId: (activeInst && activeInst.id) || (perfEval && perfEval.presetId) || 'default',
@@ -1943,7 +2041,10 @@
           customModFiles,
           enabledResourcePacks,
           incompatibleResourcePacks,
-          optionsTxt: mergedOptionsTxt
+          optionsTxt: mergedOptionsTxt,
+          optionsApplyMode,
+          panClientConfig: perfEval && perfEval.panClient ? perfEval.panClient : null,
+          panClientJson: perfEval && perfEval.panClientJson ? perfEval.panClientJson : ''
         };
 
         const launchResp = await fetch('/api/local/launch', {
@@ -1954,6 +2055,11 @@
         const launchResData = await launchResp.json().catch(() => ({}));
         if (!launchResp.ok || !launchResData.ok) {
           throw new Error(launchResData.error || 'El motor local rechazó el inicio de Minecraft.');
+        }
+
+        if (store.optionsPendingApply) {
+          store.optionsPendingApply = false;
+          saveStore();
         }
 
         const reqJavaMajor = requiredJavaFor(mcVersion);
@@ -1970,60 +2076,77 @@
         emit(listeners.launchStatus, clone(launchState));
 
         let hideTriggered = false;
-        const pollTimer = window.setInterval(async () => {
+        let minimizeTriggered = false;
+        let pollActive = true;
+        const scheduleNextPoll = (delayMs) => {
+          if (!pollActive) return;
+          window.setTimeout(pollOnce, delayMs);
+        };
+        const pollOnce = async () => {
+          if (!pollActive) return;
+          let nextDelay = 750;
           try {
             const stResp = await fetch('/api/local/status', { cache: 'no-store' });
-            if (!stResp.ok) return;
-            const st = await stResp.json();
-            if (Array.isArray(st.logs)) {
-              launchState.lines = st.logs.slice(-40).map((text) => ({ level: 'info', text, at: new Date().toISOString() }));
-            }
-            if (st.state === 'error') {
-              window.clearInterval(pollTimer);
-              launchState.status = 'error';
-              launchState.active = null;
-              launchState.error = st.error || st.step || 'Error al iniciar Minecraft Java.';
-              emit(listeners.launchStatus, clone(launchState));
-              return;
-            }
-            if (st.state === 'finished') {
-              window.clearInterval(pollTimer);
-              launchState.status = 'idle';
-              launchState.active = null;
-              launchState.error = null;
-              emit(listeners.launchStatus, clone(launchState));
-              return;
-            }
-            if (st.state === 'running') {
-              launchState.status = 'playing';
-              launchState.active = {
-                versionId: preflight.versionId,
-                mode: preflight.mode,
-                ramMb,
-                javaMajor: reqJavaMajor,
-                pid: st.pid || null
-              };
-              emit(listeners.launchStatus, clone(launchState));
-              if (!hideTriggered && closeBehavior === 'quit') {
-                hideTriggered = true;
-                window.setTimeout(async () => {
-                  window.clearInterval(pollTimer);
-                  try {
-                    await fetch('/api/local/hide-ui', { method: 'POST' });
-                  } catch {
-                    /* ignore */
-                  }
-                  try { window.close(); } catch { /* ignore */ }
-                }, 900);
+            if (stResp.ok) {
+              const st = await stResp.json();
+              if (Array.isArray(st.logs)) {
+                launchState.lines = st.logs.slice(-40).map((text) => ({ level: 'info', text, at: new Date().toISOString() }));
               }
-              return;
+              if (st.state === 'error') {
+                pollActive = false;
+                launchState.status = 'error';
+                launchState.active = null;
+                launchState.error = st.error || st.step || 'Error al iniciar Minecraft Java.';
+                emit(listeners.launchStatus, clone(launchState));
+                return;
+              }
+              if (st.state === 'finished') {
+                pollActive = false;
+                launchState.status = 'idle';
+                launchState.active = null;
+                launchState.error = null;
+                emit(listeners.launchStatus, clone(launchState));
+                return;
+              }
+              if (st.state === 'running') {
+                launchState.status = 'playing';
+                launchState.active = {
+                  versionId: preflight.versionId,
+                  mode: preflight.mode,
+                  ramMb,
+                  javaMajor: reqJavaMajor,
+                  pid: st.pid || null
+                };
+                emit(listeners.launchStatus, clone(launchState));
+                if (!hideTriggered && closeBehavior === 'quit') {
+                  hideTriggered = true;
+                  pollActive = false;
+                  window.setTimeout(async () => {
+                    try {
+                      await fetch('/api/local/hide-ui', { method: 'POST' });
+                    } catch {
+                      /* ignore */
+                    }
+                    try { window.close(); } catch { /* ignore */ }
+                  }, 900);
+                  return;
+                }
+                if (!minimizeTriggered && closeBehavior === 'minimize') {
+                  minimizeTriggered = true;
+                  fetch('/api/local/minimize-ui', { method: 'POST' }).catch(() => {});
+                }
+                nextDelay = 2500;
+              } else {
+                launchState.status = st.state === 'launching' ? 'starting' : 'preparing';
+                emit(listeners.launchStatus, clone(launchState));
+              }
             }
-            launchState.status = st.state === 'launching' ? 'starting' : 'preparing';
-            emit(listeners.launchStatus, clone(launchState));
           } catch {
-            // Keep polling while local host runs
+            nextDelay = 1500;
           }
-        }, 750);
+          scheduleNextPoll(nextDelay);
+        };
+        scheduleNextPoll(750);
 
         return clone(launchState);
       },
@@ -2067,6 +2190,12 @@
         }
         throw new Error('Motor de rendimiento no disponible.');
       },
+      markOptionsPendingApply: (pending) => {
+        store.optionsPendingApply = pending !== false;
+        saveStore();
+        return { pending: store.optionsPendingApply };
+      },
+      isOptionsPendingApply: () => Boolean(store.optionsPendingApply),
       exportMrpack: async (payload) => {
         const resp = await fetch('/api/mc/export-mrpack', {
           method: 'POST',

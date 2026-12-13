@@ -2132,10 +2132,50 @@ body.low-end-mode .installation-card {
   background-image: none !important;
 }
 
+body.pan-low-power *,
+body.pan-low-power *::before,
+body.pan-low-power *::after {
+  animation: none !important;
+  animation-duration: 0.01ms !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  text-shadow: none !important;
+}
+
+body.pan-low-power .orb,
+body.pan-low-power .hero-sparks,
+body.pan-low-power .hero-art::after,
+body.pan-low-power .decorative-glow {
+  display: none !important;
+}
+
+body.pan-low-power .panel,
+body.pan-low-power .hero,
+body.pan-low-power .nav,
+body.pan-low-power .topbar,
+body.pan-low-power .launcher-card,
+body.pan-low-power .version-card,
+body.pan-low-power .skin-card,
+body.pan-low-power .installation-card {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background-image: none !important;
+}
+
+body.pan-low-power .topbar-status .status-indicator {
+  border-color: var(--accent-line);
+  background: rgba(240, 178, 58, 0.1);
+  color: var(--accent-bright);
+}
+
 @media (prefers-reduced-motion: reduce) {
   body.low-end-mode *,
   body.low-end-mode *::before,
-  body.low-end-mode *::after {
+  body.low-end-mode *::after,
+  body.pan-low-power *,
+  body.pan-low-power *::before,
+  body.pan-low-power *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -2478,6 +2518,81 @@ body.low-end-mode .installation-card {
 
 .perf-ram-slider {
   margin-bottom: 14px;
+}
+
+.perf-preserve-hint {
+  margin: -6px 0 12px;
+}
+
+.pan-client-panel {
+  display: grid;
+  gap: 14px;
+  border-color: var(--accent-line);
+  background: linear-gradient(160deg, rgba(240, 178, 58, 0.09), var(--surface));
+}
+
+.pan-client-master-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.pan-client-master-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.pan-client-keybind-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.pan-client-keybind-info {
+  display: grid;
+  gap: 3px;
+}
+
+.pan-client-keybind-info strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.pan-client-keybind-info small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.pan-client-keybind-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pan-key-chip {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 5px 10px;
+}
+
+.pan-key-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.pan-client-grid {
+  align-items: start;
 }
 
 .download-grid {

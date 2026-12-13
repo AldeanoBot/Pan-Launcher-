@@ -1583,6 +1583,31 @@ static DWORD WINAPI HttpClientThread(LPVOID param) {
         "  }));\n"
         "});\n";
     SendHttpResponse(s, 200, "OK", "application/javascript; charset=utf-8", SW_KILLER, strlen(SW_KILLER), 1, NULL);
+  } else if (strcmp(rel, "api/local/minimize-ui") == 0 && _stricmp(method, "POST") == 0) {
+    HWND cur = GetTopWindow(NULL);
+    int minHits = 0;
+    while (cur) {
+      if (IsWindowVisible(cur) && cur != g_trayHwnd) {
+        wchar_t title[256] = L"";
+        if (GetWindowTextW(cur, title, 256) > 0 && wcsstr(title, L"Pan-Launcher") != NULL) {
+          ShowWindowAsync(cur, SW_MINIMIZE);
+          minHits++;
+        }
+      }
+      cur = GetWindow(cur, GW_HWNDNEXT);
+    }
+    SendJsonResponse(s, 200, minHits > 0 ? "{\"ok\":true,\"minimized\":true}" : "{\"ok\":true,\"minimized\":false}");
+  } else if (strcmp(rel, "api/local/apply-options") == 0 && _stricmp(method, "POST") == 0) {
+    char errBuf[512] = "";
+    if (pan_mc_apply_options_now(bodyPtr, bodyLen, errBuf, sizeof(errBuf))) {
+      SendJsonResponse(s, 200, "{\"ok\":true}");
+    } else {
+      char escErr[1024];
+      EscapeJsonStr(errBuf[0] ? errBuf : "No se pudieron aplicar ajustes", escErr, sizeof(escErr));
+      char resp[1200];
+      _snprintf(resp, sizeof(resp), "{\"ok\":false,\"error\":\"%s\"}", escErr);
+      SendJsonResponse(s, 500, resp);
+    }
   } else if (strcmp(rel, "api/health") == 0) {
     SendJsonResponse(s, 200, "{\"ok\":true,\"service\":\"pan-launcher-native\",\"canLaunchJava\":true}");
   } else if (strcmp(rel, "api/mc/versions") == 0) {

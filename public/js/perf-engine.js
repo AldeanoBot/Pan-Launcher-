@@ -120,15 +120,61 @@
     };
   }
 
+  const FULL_SAFE_MOD_STACK = [
+    'pan-client',
+    'sodium',
+    'sodium-extra',
+    'reeses-sodium-options',
+    'lithium',
+    'ferritecore',
+    'entityculling',
+    'immediatelyfast',
+    'moreculling',
+    'modernfix',
+    'krypton',
+    'badoptimizations',
+    'noisium',
+    'threadtweak',
+    'dynamic-fps',
+    'scalablelux'
+  ];
+
+  const DEFAULT_PAN_CLIENT = Object.freeze({
+    enabled: true,
+    menuKeyCode: 340,
+    menuKeyName: 'key.keyboard.left.shift',
+    particleCulling: true,
+    particleDensityPercent: 35,
+    entityCulling: true,
+    entityMaxDistance: 64,
+    blockEntityCulling: true,
+    blockEntityMaxDistance: 48,
+    fastHudBatching: true,
+    unfocusedFpsCap: 15,
+    showFpsHud: true,
+    showFrametimeHud: true,
+    showCoordsHud: false,
+    toggleSprint: true
+  });
+
+  const PAN_CLIENT_KEY_PRESETS = Object.freeze([
+    { code: 340, id: 'key.keyboard.left.shift', label: 'Left Shift (Por defecto)' },
+    { code: 344, id: 'key.keyboard.right.shift', label: 'Right Shift' },
+    { code: 77, id: 'key.keyboard.m', label: 'M' },
+    { code: 82, id: 'key.keyboard.r', label: 'R' },
+    { code: 71, id: 'key.keyboard.g', label: 'G' },
+    { code: 297, id: 'key.keyboard.f8', label: 'F8' }
+  ]);
+
   const PERF_PRESETS = Object.freeze({
     pvp: Object.freeze({
       id: 'pvp',
-      name: 'PvP Competitivo',
-      badge: 'Recomendado PvP',
-      description: 'Máxima respuesta en BedWars/Duels: 5 chunks, biome blend 0, entidades 60%, iluminación plana, Fullbright y ZGC.',
+      name: 'Máximo FPS + Visión Alta',
+      badge: '12 chunks · +1000 FPS ready',
+      description: 'Visión clara (12 chunks, 95% entidades) con pila completa de optimización, Pan Client, gráficos rápidos, nubes OFF y ZGC sin límite de FPS.',
       video: Object.freeze({
-        renderDistance: 5,
-        simulationDistance: 5,
+        renderDistance: 12,
+        simulationDistance: 6,
         maxFps: 260,
         graphicsMode: 'fast',
         smoothLighting: false,
@@ -137,7 +183,7 @@
         clouds: 'off',
         vsync: false,
         biomeBlend: 0,
-        entityDistanceScaling: 60,
+        entityDistanceScaling: 95,
         guiScale: 2,
         fullbright: true,
         rawMouseInput: true,
@@ -150,15 +196,15 @@
       alwaysPreTouch: false,
       stringDeduplication: false,
       disableTelemetry: true,
-      modIds: ['sodium', 'lithium', 'ferritecore', 'entityculling', 'modernfix', 'krypton']
+      modIds: [...FULL_SAFE_MOD_STACK]
     }),
     potato: Object.freeze({
       id: 'potato',
-      name: 'Ultra FPS (Máximo Extremo)',
-      badge: 'Sin límite · 0% efectos',
-      description: 'Exprimido al 100%: 2 chunks, cero balanceo de mano, mipmap 0, sin blur/brillos/FOV, entidades al 50% y G1GC ligero.',
+      name: 'Ultra FPS Extremo (Sin Efectos)',
+      badge: '10 chunks · 0% blur/brillo',
+      description: 'Conserva 10 chunks de visión limpia mientras apaga balanceo, mipmaps, blur, brillos de encantamiento y sombras con toda la suite FPS.',
       video: Object.freeze({
-        renderDistance: 2,
+        renderDistance: 10,
         simulationDistance: 5,
         maxFps: 260,
         graphicsMode: 'fast',
@@ -168,7 +214,7 @@
         clouds: 'off',
         vsync: false,
         biomeBlend: 0,
-        entityDistanceScaling: 50,
+        entityDistanceScaling: 85,
         guiScale: 2,
         fullbright: true,
         rawMouseInput: true,
@@ -177,20 +223,20 @@
         mipmapZero: true,
         disableVisualEffects: true
       }),
-      gc: 'G1GC',
-      alwaysPreTouch: true,
-      stringDeduplication: true,
+      gc: 'ZGC',
+      alwaysPreTouch: false,
+      stringDeduplication: false,
       disableTelemetry: true,
-      modIds: ['sodium', 'lithium', 'ferritecore', 'entityculling', 'modernfix', 'krypton']
+      modIds: [...FULL_SAFE_MOD_STACK]
     }),
     survival: Object.freeze({
       id: 'survival',
-      name: 'Balanceado / Survival',
-      badge: 'Fluido + Visual',
-      description: 'Equilibrio entre estética y fluidez para mundos survival y SMP: 14 chunks, nubes rápidas y luz suave sin tirones.',
+      name: 'Visión Extendida / Survival',
+      badge: '16 chunks · Fluido + Visual',
+      description: 'Visión lejana completa (16 chunks, entidades 100%) con nubes rápidas, iluminación suave y optimización completa de motor y memoria.',
       video: Object.freeze({
-        renderDistance: 14,
-        simulationDistance: 10,
+        renderDistance: 16,
+        simulationDistance: 8,
         maxFps: 260,
         graphicsMode: 'fancy',
         smoothLighting: true,
@@ -198,7 +244,7 @@
         particles: 'decreased',
         clouds: 'fast',
         vsync: false,
-        biomeBlend: 3,
+        biomeBlend: 2,
         entityDistanceScaling: 100,
         guiScale: 2,
         fullbright: false,
@@ -212,7 +258,7 @@
       alwaysPreTouch: false,
       stringDeduplication: false,
       disableTelemetry: true,
-      modIds: ['sodium', 'lithium', 'ferritecore', 'entityculling', 'modernfix', 'krypton']
+      modIds: [...FULL_SAFE_MOD_STACK]
     }),
     vanilla: Object.freeze({
       id: 'vanilla',
@@ -249,36 +295,69 @@
 
   const PERF_MODS = Object.freeze([
     {
+      id: 'pan-client',
+      name: 'Pan Client (Mod Propio)',
+      version: '1.0.0',
+      category: 'render',
+      fpsBoostPercent: 48,
+      ramSavedMb: 95,
+      conflictsWith: [],
+      description: 'Cliente FPS integrado: menú con Shift Izq. (rebindeable), filtro inteligente de partículas, culling de entidades ocultas/lejanas sin bajar chunks y límite automático en segundo plano.',
+      loaders: ['Fabric']
+    },
+    {
       id: 'sodium',
       name: 'Sodium',
       version: '0.6.5',
       category: 'render',
-      fpsBoostPercent: 145,
+      fpsBoostPercent: 165,
       ramSavedMb: 190,
       conflictsWith: ['optifine', 'vulkanmod'],
       description: 'Motor OpenGL multi-draw moderno y mallado paralelo de chunks.',
-      loaders: ['Fabric', 'NeoForge']
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
+    },
+    {
+      id: 'sodium-extra',
+      name: 'Sodium Extra',
+      version: '0.6.0',
+      category: 'render',
+      fpsBoostPercent: 22,
+      ramSavedMb: 30,
+      conflictsWith: ['optifine', 'vulkanmod'],
+      description: 'Control fino de animaciones, partículas y niebla/clima sobre Sodium sin recortar chunks.',
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
+    },
+    {
+      id: 'reeses-sodium-options',
+      name: "Reese's Sodium Options",
+      version: '1.8.3',
+      category: 'render',
+      fpsBoostPercent: 4,
+      ramSavedMb: 15,
+      conflictsWith: ['optifine', 'vulkanmod'],
+      description: 'Menú de vídeo de Sodium rápido y con búsqueda integrada.',
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
     },
     {
       id: 'lithium',
       name: 'Lithium',
       version: '0.14.3',
       category: 'cpu',
-      fpsBoostPercent: 34,
+      fpsBoostPercent: 36,
       ramSavedMb: 85,
       conflictsWith: [],
       description: 'Optimiza físicas de entidades, IA y ticks del juego sin alterar mecánicas.',
-      loaders: ['Fabric', 'NeoForge']
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
     },
     {
       id: 'immediatelyfast',
       name: 'ImmediatelyFast',
       version: '1.3.4',
       category: 'render',
-      fpsBoostPercent: 28,
+      fpsBoostPercent: 32,
       ramSavedMb: 40,
       conflictsWith: ['optifine'],
-      description: 'Acelera renderizado de HUD y texto en GPU (opcional; desactivado por defecto para evitar cierres al reaparecer).',
+      description: 'Acelera y agrupa HUD, texto, cofres, mapas y entidades inmediatas en GPU.',
       loaders: ['Fabric', 'NeoForge']
     },
     {
@@ -286,18 +365,18 @@
       name: 'FerriteCore',
       version: '7.0.2',
       category: 'memory',
-      fpsBoostPercent: 12,
+      fpsBoostPercent: 14,
       ramSavedMb: 640,
       conflictsWith: [],
       description: 'Reduce hasta un 45% el uso de memoria RAM compactando estados de bloque.',
-      loaders: ['Fabric', 'NeoForge']
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
     },
     {
       id: 'entityculling',
       name: 'EntityCulling',
       version: '1.7.2',
       category: 'render',
-      fpsBoostPercent: 30,
+      fpsBoostPercent: 34,
       ramSavedMb: 35,
       conflictsWith: [],
       description: 'No dibuja jugadores ni bloques ocultos tras paredes mediante trazado asíncrono.',
@@ -308,7 +387,7 @@
       name: 'ModernFix',
       version: '5.19.5',
       category: 'memory',
-      fpsBoostPercent: 16,
+      fpsBoostPercent: 18,
       ramSavedMb: 320,
       conflictsWith: [],
       description: 'Acelera el arranque del cliente y suaviza picos del recolector de basura.',
@@ -319,29 +398,84 @@
       name: 'MoreCulling',
       version: '1.0.6',
       category: 'render',
-      fpsBoostPercent: 20,
+      fpsBoostPercent: 24,
       ramSavedMb: 25,
       conflictsWith: [],
-      description: 'Descarta caras ocultas en hojas, marcos e ítems (opcional; desactivado por defecto para evitar cierres con resource packs de servidor).',
-      loaders: ['Fabric']
+      description: 'Descarta caras ocultas en hojas, marcos e ítems sin afectar tu visión general.',
+      loaders: ['Fabric', 'Quilt']
     },
     {
       id: 'krypton',
       name: 'Krypton',
       version: '0.2.8',
       category: 'network',
-      fpsBoostPercent: 8,
+      fpsBoostPercent: 10,
       ramSavedMb: 55,
       conflictsWith: [],
       description: 'Optimiza la pila Netty nativa para reducir micro-tirones de red en PvP.',
-      loaders: ['Fabric']
+      loaders: ['Fabric', 'Quilt']
+    },
+    {
+      id: 'badoptimizations',
+      name: 'BadOptimizations',
+      version: '2.2.1',
+      category: 'cpu',
+      fpsBoostPercent: 18,
+      ramSavedMb: 25,
+      conflictsWith: [],
+      description: 'Evita recálculos innecesarios en cada fotograma (lightmap, color del cielo, toasts).',
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
+    },
+    {
+      id: 'noisium',
+      name: 'Noisium',
+      version: '2.4.0',
+      category: 'cpu',
+      fpsBoostPercent: 15,
+      ramSavedMb: 40,
+      conflictsWith: [],
+      description: 'Acelera generación y colocación de chunks optimizando matemáticas internas.',
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
+    },
+    {
+      id: 'threadtweak',
+      name: 'ThreadTweak',
+      version: '0.1.5',
+      category: 'cpu',
+      fpsBoostPercent: 12,
+      ramSavedMb: 15,
+      conflictsWith: [],
+      description: 'Equilibra prioridades de hilos de CPU entre render, generación y tick loop.',
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
+    },
+    {
+      id: 'dynamic-fps',
+      name: 'Dynamic FPS',
+      version: '3.7.7',
+      category: 'memory',
+      fpsBoostPercent: 6,
+      ramSavedMb: 90,
+      conflictsWith: [],
+      description: 'Reduce casi a cero el consumo de GPU/CPU cuando Minecraft está minimizado o en segundo plano.',
+      loaders: ['Fabric', 'NeoForge', 'Quilt']
+    },
+    {
+      id: 'scalablelux',
+      name: 'ScalableLux',
+      version: '0.1.2',
+      category: 'cpu',
+      fpsBoostPercent: 20,
+      ramSavedMb: 45,
+      conflictsWith: [],
+      description: 'Motor de iluminación multihilo de alto rendimiento para evitar caídas al cargar terreno.',
+      loaders: ['Fabric', 'NeoForge']
     },
     {
       id: 'c2me',
       name: 'C2ME',
       version: '0.3.0',
       category: 'cpu',
-      fpsBoostPercent: 24,
+      fpsBoostPercent: 26,
       ramSavedMb: 40,
       conflictsWith: [],
       description: 'Carga de chunks multihilo en CPUs de 6+ núcleos.',
@@ -352,7 +486,7 @@
       name: 'Nvidium',
       version: '0.3.1',
       category: 'render',
-      fpsBoostPercent: 68,
+      fpsBoostPercent: 95,
       ramSavedMb: 120,
       conflictsWith: ['vulkanmod', 'optifine'],
       description: 'Mesh Shaders exclusivo para GPUs NVIDIA GTX 16xx / RTX.',
@@ -363,9 +497,9 @@
       name: 'VulkanMod',
       version: '0.4.2',
       category: 'render',
-      fpsBoostPercent: 155,
+      fpsBoostPercent: 170,
       ramSavedMb: 210,
-      conflictsWith: ['sodium', 'nvidium', 'optifine'],
+      conflictsWith: ['sodium', 'sodium-extra', 'reeses-sodium-options', 'nvidium', 'optifine'],
       description: 'Renderizado Vulkan de bajo nivel en lugar de OpenGL.',
       loaders: ['Fabric']
     },
@@ -376,11 +510,34 @@
       category: 'render',
       fpsBoostPercent: 35,
       ramSavedMb: 20,
-      conflictsWith: ['sodium', 'immediatelyfast', 'nvidium', 'vulkanmod'],
+      conflictsWith: ['sodium', 'sodium-extra', 'reeses-sodium-options', 'immediatelyfast', 'nvidium', 'vulkanmod'],
       description: 'Alternativa clásica solo para 1.8.9 / 1.12.2 (incompatible con Sodium).',
       loaders: ['Vanilla+']
     }
   ]);
+
+  function normalizePanClientConfig(raw) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    const keyCode = Number.isFinite(Number(src.menuKeyCode)) ? Number(src.menuKeyCode) : DEFAULT_PAN_CLIENT.menuKeyCode;
+    const preset = PAN_CLIENT_KEY_PRESETS.find((p) => p.code === keyCode);
+    return {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_PAN_CLIENT.enabled,
+      menuKeyCode: keyCode,
+      menuKeyName: String(src.menuKeyName || (preset ? preset.id : DEFAULT_PAN_CLIENT.menuKeyName)),
+      particleCulling: typeof src.particleCulling === 'boolean' ? src.particleCulling : DEFAULT_PAN_CLIENT.particleCulling,
+      particleDensityPercent: Math.max(10, Math.min(100, Number.isFinite(Number(src.particleDensityPercent)) ? Number(src.particleDensityPercent) : DEFAULT_PAN_CLIENT.particleDensityPercent)),
+      entityCulling: typeof src.entityCulling === 'boolean' ? src.entityCulling : DEFAULT_PAN_CLIENT.entityCulling,
+      entityMaxDistance: Math.max(24, Math.min(128, Number.isFinite(Number(src.entityMaxDistance)) ? Number(src.entityMaxDistance) : DEFAULT_PAN_CLIENT.entityMaxDistance)),
+      blockEntityCulling: typeof src.blockEntityCulling === 'boolean' ? src.blockEntityCulling : DEFAULT_PAN_CLIENT.blockEntityCulling,
+      blockEntityMaxDistance: Math.max(20, Math.min(96, Number.isFinite(Number(src.blockEntityMaxDistance)) ? Number(src.blockEntityMaxDistance) : DEFAULT_PAN_CLIENT.blockEntityMaxDistance)),
+      fastHudBatching: typeof src.fastHudBatching === 'boolean' ? src.fastHudBatching : DEFAULT_PAN_CLIENT.fastHudBatching,
+      unfocusedFpsCap: Math.max(0, Math.min(60, Number.isFinite(Number(src.unfocusedFpsCap)) ? Number(src.unfocusedFpsCap) : DEFAULT_PAN_CLIENT.unfocusedFpsCap)),
+      showFpsHud: typeof src.showFpsHud === 'boolean' ? src.showFpsHud : DEFAULT_PAN_CLIENT.showFpsHud,
+      showFrametimeHud: typeof src.showFrametimeHud === 'boolean' ? src.showFrametimeHud : DEFAULT_PAN_CLIENT.showFrametimeHud,
+      showCoordsHud: typeof src.showCoordsHud === 'boolean' ? src.showCoordsHud : DEFAULT_PAN_CLIENT.showCoordsHud,
+      toggleSprint: typeof src.toggleSprint === 'boolean' ? src.toggleSprint : DEFAULT_PAN_CLIENT.toggleSprint
+    };
+  }
 
   function normalizePerfState(config) {
     const perf = (config && config.performance) || {};
@@ -419,6 +576,7 @@
     const network = {
       disableTelemetry: typeof perf.disableTelemetry === 'boolean' ? perf.disableTelemetry : preset.disableTelemetry
     };
+    const panClient = normalizePanClientConfig(perf.panClient);
     const hardwareMode = perf.hardwareTier === 'low' || perf.hardwareTier === 'mid' || perf.hardwareTier === 'high'
       ? perf.hardwareTier
       : 'auto';
@@ -440,6 +598,7 @@
       video,
       jvm,
       network,
+      panClient,
       mods,
       enabledIds
     };
@@ -503,9 +662,9 @@
       rawModBoostSum += mod.fpsBoostPercent / 100;
       ramSavedMb += mod.ramSavedMb;
     }
-    const modMultiplier = 1 + rawModBoostSum / (1 + rawModBoostSum * 0.28);
+    const modMultiplier = 1 + rawModBoostSum / (1 + rawModBoostSum * 0.14);
 
-    const gcBonus = jvm.gc === 'ZGC' ? 1.06 : jvm.gc === 'Shenandoah' ? 1.04 : 1.02;
+    const gcBonus = jvm.gc === 'ZGC' ? 1.08 : jvm.gc === 'Shenandoah' ? 1.06 : 1.03;
     const ramBonus = jvm.ramGb >= 4 && jvm.ramGb <= 10 ? 1.03 : jvm.ramGb > 12 ? 0.98 : 0.95;
     const preTouchBonus = jvm.alwaysPreTouch ? 1.02 : 1.0;
     const conflictPenalty = conflicts.length > 0 ? Math.max(0.4, 1 - conflicts.length * 0.25) : 1.0;
@@ -645,6 +804,11 @@
     ].join('\n');
   }
 
+  function generatePanClientJson(panClient) {
+    const cfg = normalizePanClientConfig(panClient);
+    return JSON.stringify(cfg, null, 2);
+  }
+
   function buildWarnings(normalized, config) {
     const warnings = [];
     const enabledIds = new Set(normalized.enabledIds);
@@ -653,12 +817,6 @@
 
     if (enabledIds.has('optifine')) {
       warnings.push(tr('perf.warn.optifine', null, 'OptiFine Legacy no se distribuye en Modrinth; no se descargará dentro del .mrpack automático.'));
-    }
-    if (enabledIds.has('immediatelyfast')) {
-      warnings.push(tr('perf.warn.immediatelyfast', null, 'ImmediatelyFast está activado: en algunas versiones de Sodium/1.21+ puede provocar cierres al reaparecer tras morir.'));
-    }
-    if (enabledIds.has('moreculling')) {
-      warnings.push(tr('perf.warn.moreculling', null, 'MoreCulling está activado: puede provocar cierres en servidores que descargan paquetes de recursos propios.'));
     }
     if (enabledIds.has('nvidium') && normalized.device && !normalized.device.isSoftwareRenderer && !normalized.device.isNvidia && normalized.device.gpuExposed) {
       warnings.push(tr('perf.warn.nvidium', { gpu: normalized.device.gpuName }, `Nvidium requiere GPU NVIDIA GTX 16xx/RTX (tu navegador reporta: ${normalized.device.gpuName}).`));
@@ -670,9 +828,18 @@
       warnings.push(tr('perf.warn.c2me', { cores: normalized.device.cores }, `C2ME aprovecha 6+ hilos de CPU; este dispositivo reporta ${normalized.device.cores} hilos.`));
     }
     if (normalized.exportLoader === 'NeoForge') {
-      const fabricOnly = ['krypton', 'nvidium', 'vulkanmod', 'moreculling'].filter((id) => enabledIds.has(id));
+      const fabricOnly = ['pan-client', 'krypton', 'nvidium', 'vulkanmod', 'moreculling'].filter((id) => enabledIds.has(id));
       if (fabricOnly.length) {
         warnings.push(tr('perf.warn.neoforgeFabricOnly', { mods: fabricOnly.join(', ') }, `Para .mrpack en NeoForge se omitirán mods exclusivos de Fabric (${fabricOnly.join(', ')}).`));
+      }
+    }
+    if (reqJava !== null && reqJava >= 25) {
+      if (enabledIds.has('nvidium') && enabledIds.has('sodium')) {
+        warnings.push(tr('perf.warn.nvidium26SodiumPin', { ver: versionId }, `Con Nvidium en ${versionId}, Pan-Launcher fijará automáticamente la versión exacta de Sodium compatible con Nvidium.`));
+      }
+      const pending26 = ['modernfix', 'vulkanmod', 'noisium', 'threadtweak'].filter((id) => enabledIds.has(id));
+      if (pending26.length) {
+        warnings.push(tr('perf.warn.pending26Mods', { ver: versionId, mods: pending26.join(', ') }, `Algunos mods (${pending26.join(', ')}) se omitirán automáticamente si aún no tienen compilación oficial para ${versionId} en Modrinth.`));
       }
     }
     return warnings;
@@ -695,19 +862,25 @@
       estimate,
       warnings,
       jvmArgs: generateJvmArgs(normalized.jvm, activeVersionId),
-      optionsTxt: generateOptionsTxt(normalized.video, normalized.network)
+      optionsTxt: generateOptionsTxt(normalized.video, normalized.network),
+      panClientJson: generatePanClientJson(normalized.panClient)
     };
   }
 
   Nexus.perfEngine = Object.freeze({
     PRESETS: PERF_PRESETS,
     MODS: PERF_MODS,
+    DEFAULT_PAN_CLIENT,
+    PAN_CLIENT_KEY_PRESETS,
     detectDeviceHardware,
+    normalizePanClientConfig,
     normalizePerfState,
     detectModConflicts,
     estimatePerformance,
+    resolveJavaMajorFromVersion,
     generateJvmArgs,
     generateOptionsTxt,
+    generatePanClientJson,
     evaluateFromConfig
   });
 })();

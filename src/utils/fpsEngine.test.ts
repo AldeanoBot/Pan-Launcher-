@@ -1,15 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   detectModConflicts,
   estimatePerformance,
   generateJvmArgs,
   generateMacLinuxDesktopLauncher,
   generateOptionsTxt,
+  generatePanClientJson,
   generateUnixInstallerSh,
   generateWindowsBatLauncher,
   generateWindowsInstallerPs1,
 } from './fpsEngine';
+import {
+  DEFAULT_PAN_CLIENT_SETTINGS,
+  INITIAL_MODS,
+  PRESET_VIDEO_MAP,
+} from '../data/catalog';
 import type { ClientProfile, PerfMod, VideoSettings, JvmConfig, NetworkConfig } from '../types/client';
 
 const sampleVideo: VideoSettings = {
@@ -209,3 +217,72 @@ test('generateWindowsBatLauncher and generateMacLinuxDesktopLauncher produce sta
   assert.match(mac, /#!\/usr\/bin\/env bash/);
   assert.match(mac, /--app="\$PAN_URL"/);
 });
+
+test('high-vision presets preserve comfortable render distance and catalog includes 20 optimization mods + Pan Client defaults', () => {
+  assert.equal(PRESET_VIDEO_MAP.pvp.renderDistance, 12);
+  assert.equal(PRESET_VIDEO_MAP.survival.renderDistance, 16);
+  assert.equal(PRESET_VIDEO_MAP.potato.renderDistance, 10);
+  assert.equal(PRESET_VIDEO_MAP.pvp.vsync, false);
+
+  assert.equal(INITIAL_MODS.length, 20);
+  const modIds = new Set(INITIAL_MODS.map((m) => m.id));
+  for (const id of [
+    'pan-client',
+    'sodium',
+    'sodium-extra',
+    'reeses-sodium-options',
+    'lithium',
+    'ferritecore',
+    'entityculling',
+    'immediatelyfast',
+    'moreculling',
+    'modernfix',
+    'krypton',
+    'badoptimizations',
+    'noisium',
+    'threadtweak',
+    'dynamic-fps',
+    'scalablelux',
+  ]) {
+    assert.ok(modIds.has(id), `Missing catalog mod ${id}`);
+  }
+
+  assert.equal(DEFAULT_PAN_CLIENT_SETTINGS.menuKeyCode, 340);
+  assert.equal(DEFAULT_PAN_CLIENT_SETTINGS.menuKeyName, 'key.keyboard.left.shift');
+
+  const json = JSON.parse(generatePanClientJson({ menuKeyCode: 344, menuKeyName: 'key.keyboard.right.shift', particleDensityPercent: 20 }));
+  assert.equal(json.enabled, true);
+  assert.equal(json.menuKeyCode, 344);
+  assert.equal(json.menuKeyName, 'key.keyboard.right.shift');
+  assert.equal(json.particleDensityPercent, 20);
+  assert.equal(json.entityCulling, true);
+  assert.equal(json.fastHudBatching, true);
+});
+
+test('pan-client-mod Java source tree and Mixins manifest are present and valid', () => {
+  const modRoot = path.resolve(process.cwd(), 'pan-client-mod');
+  const expectedFiles = [
+    'build.gradle',
+    'gradle.properties',
+    'settings.gradle',
+    'src/main/resources/fabric.mod.json',
+    'src/main/resources/pan-client.mixins.json',
+    'src/main/java/com/panlauncher/client/PanClientMod.java',
+    'src/main/java/com/panlauncher/client/PanClientConfig.java',
+    'src/main/java/com/panlauncher/client/PanHudRenderer.java',
+    'src/main/java/com/panlauncher/client/gui/PanClientScreen.java',
+    'src/main/java/com/panlauncher/client/mixin/ParticleManagerMixin.java',
+    'src/main/java/com/panlauncher/client/mixin/EntityRenderDispatcherMixin.java',
+    'src/main/java/com/panlauncher/client/mixin/BlockEntityRenderDispatcherMixin.java',
+    'src/main/java/com/panlauncher/client/mixin/InactivityFpsLimiterMixin.java',
+  ];
+  for (const rel of expectedFiles) {
+    assert.ok(fs.existsSync(path.join(modRoot, rel)), `Missing pan-client-mod file ${rel}`);
+  }
+  const fmod = JSON.parse(fs.readFileSync(path.join(modRoot, 'src/main/resources/fabric.mod.json'), 'utf8'));
+  assert.equal(fmod.id, 'panclient');
+  const mixins = JSON.parse(fs.readFileSync(path.join(modRoot, 'src/main/resources/pan-client.mixins.json'), 'utf8'));
+  assert.equal(mixins.injectors.defaultRequire, 0);
+  assert.equal(mixins.client.length, 4);
+});
+
