@@ -1,0 +1,64 @@
+name: Build Pan Client Mod
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'pan-client-mod/**'
+      - '.github/workflows/build-pan-client.yml'
+  pull_request:
+    paths:
+      - 'pan-client-mod/**'
+      - '.github/workflows/build-pan-client.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        working-directory: pan-client-mod
+        run: chmod +x gradlew
+
+      - name: Build pan-client-mod with Gradle Wrapper
+        working-directory: pan-client-mod
+        run: ./gradlew clean build --no-daemon
+
+      - name: Stage final remapped JAR (exclude sources/dev/javadoc)
+        run: |
+          set -euo pipefail
+          mkdir -p dist-pan-client
+          rm -f dist-pan-client/*.jar
+          JAR_CANDIDATES=$(find pan-client-mod/build/libs -maxdepth 1 -type f -name '*.jar' \
+            | grep -vE '-(sources|dev|javadoc)\.jar$' \
+            | sort)
+          COUNT=$(printf '%s\n' "$JAR_CANDIDATES" | sed '/^$/d' | wc -l)
+          echo "JAR candidates found: $COUNT"
+          printf '%s\n' "$JAR_CANDIDATES"
+          if [ "$COUNT" -ne 1 ]; then
+            echo "::error::Expected exactly 1 final JAR in pan-client-mod/build/libs, found $COUNT"
+            exit 1
+          fi
+          FINAL_JAR="$JAR_CANDIDATES"
+          jar tf "$FINAL_JAR" | grep -q '^fabric\.mod\.json$'
+          jar tf "$FINAL_JAR" | grep -q '^com/panlauncher/client/PanClientMod\.class$'
+          cp "$FINAL_JAR" "dist-pan-client/$(basename "$FINAL_JAR")"
+          ls -lh dist-pan-client/
+
+      - name: Upload pan-client JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pan-client-jar
+          path: dist-pan-client/*.jar
+          if-no-files-found: error

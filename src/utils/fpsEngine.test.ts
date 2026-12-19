@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import {
   detectModConflicts,
   estimatePerformance,
@@ -281,8 +282,37 @@ test('pan-client-mod Java source tree and Mixins manifest are present and valid'
   }
   const fmod = JSON.parse(fs.readFileSync(path.join(modRoot, 'src/main/resources/fabric.mod.json'), 'utf8'));
   assert.equal(fmod.id, 'panclient');
+  assert.equal(fmod.depends.minecraft, '~1.21.4');
+  assert.equal(fmod.depends.java, '>=21');
   const mixins = JSON.parse(fs.readFileSync(path.join(modRoot, 'src/main/resources/pan-client.mixins.json'), 'utf8'));
   assert.equal(mixins.injectors.defaultRequire, 0);
   assert.equal(mixins.client.length, 4);
+
+  const gradleWrapperFiles = [
+    'gradlew',
+    'gradlew.bat',
+    'gradle/wrapper/gradle-wrapper.properties',
+    'gradle/wrapper/gradle-wrapper.jar',
+  ];
+  for (const rel of gradleWrapperFiles) {
+    assert.ok(fs.existsSync(path.join(modRoot, rel)), `Missing Gradle wrapper file ${rel}`);
+  }
+  const wrapperJarSha = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(modRoot, 'gradle/wrapper/gradle-wrapper.jar')))
+    .digest('hex');
+  assert.equal(wrapperJarSha, '2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046');
+
+  const buildGradle = fs.readFileSync(path.join(modRoot, 'build.gradle'), 'utf8');
+  assert.match(buildGradle, /id 'fabric-loom' version '1\.9\.2'/);
+  assert.match(buildGradle, /options\.release = 21/);
+
+  const wfPath = path.resolve(process.cwd(), '.github/workflows/build-pan-client.yml');
+  assert.ok(fs.existsSync(wfPath), 'Missing .github/workflows/build-pan-client.yml');
+  const wf = fs.readFileSync(wfPath, 'utf8');
+  assert.match(wf, /java-version:\s*'21'/);
+  assert.match(wf, /\.\/gradlew clean build --no-daemon/);
+  assert.match(wf, /sources\|dev\|javadoc/);
+  assert.match(wf, /name:\s*pan-client-jar/);
 });
 

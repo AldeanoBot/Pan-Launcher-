@@ -1103,6 +1103,14 @@ static void cpmap_set(PanCpMap* m, const char* key, const wchar_t* val) {
   m->count++;
 }
 
+static const wchar_t* cpmap_find(const PanCpMap* m, const char* key) {
+  if (!m || !key) return NULL;
+  for (size_t i = 0; i < m->count; i++) {
+    if (strcmp(m->items[i].key, key) == 0) return m->items[i].val;
+  }
+  return NULL;
+}
+
 static void cpmap_free(PanCpMap* m) {
   for (size_t i = 0; i < m->count; i++) {
     free(m->items[i].key);
@@ -2447,8 +2455,8 @@ static const struct {
   {"moreculling", "51shyZVL"},
   {"krypton", "fQEb0iXm"},
   {"badoptimizations", "g96Z4WVZ"},
-  {"noisium", "KuNuinty"},
-  {"threadtweak", "W6ROVD0G"},
+  {"noisium", "hasdd01q"},
+  {"threadtweak", "vSEH1ERy"},
   {"dynamic-fps", "LQ3K71Q1"},
   {"scalablelux", "UMxybHE8"},
   {"c2me", "VSNURh3q"},
@@ -2490,8 +2498,8 @@ static const char* canonical_modrinth_id(const char* key) {
   if (strcmp(key, "modernfix") == 0 || strcmp(key, "nmDcB62a") == 0) return "nmDcB62a";
   if (strcmp(key, "krypton") == 0 || strcmp(key, "fQEb0iXm") == 0) return "fQEb0iXm";
   if (strcmp(key, "badoptimizations") == 0 || strcmp(key, "g96Z4WVZ") == 0) return "g96Z4WVZ";
-  if (strcmp(key, "noisium") == 0 || strcmp(key, "KuNuinty") == 0) return "KuNuinty";
-  if (strcmp(key, "threadtweak") == 0 || strcmp(key, "W6ROVD0G") == 0) return "W6ROVD0G";
+  if (strcmp(key, "noisium") == 0 || strcmp(key, "hasdd01q") == 0) return "hasdd01q";
+  if (strcmp(key, "threadtweak") == 0 || strcmp(key, "vSEH1ERy") == 0) return "vSEH1ERy";
   if (strcmp(key, "dynamic-fps") == 0 || strcmp(key, "LQ3K71Q1") == 0) return "LQ3K71Q1";
   if (strcmp(key, "scalablelux") == 0 || strcmp(key, "UMxybHE8") == 0) return "UMxybHE8";
   if (strcmp(key, "c2me-fabric") == 0 || strcmp(key, "c2me") == 0 || strcmp(key, "VSNURh3q") == 0) return "VSNURh3q";
@@ -3351,6 +3359,10 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
                                 version_name, sizeof(version_name), &extra_jvm, &loader_game, err_msg, sizeof(err_msg))) {
       goto on_error;
     }
+    if (!cpmap_find(&cp_map, "net.fabricmc:fabric-loader")) {
+      snprintf(err_msg, sizeof(err_msg), "Fabric Loader (%s) no quedó en el classpath para Minecraft %s.", f_ver, mc_ver);
+      goto on_error;
+    }
     modded_ready = 1;
   } else if (strcmp(loader, "Quilt") == 0) {
     set_pan_statusf("downloading", 80, "Instalando Quilt Loader para Minecraft %s...", mc_ver);
@@ -3679,6 +3691,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
 
     const PanJsonValue* emods = pan_json_get(req_json, "enabledModIds");
     size_t mod_req_count = (emods && emods->type == PAN_JSON_ARRAY) ? emods->u.arr.count : 0;
+    int can_install_pan_client = 0;
     {
       wchar_t pan_dst[MAX_PATH], pan_src[MAX_PATH];
       _snwprintf(pan_dst, MAX_PATH, L"%ls\\pan-client.jar", mods_dir);
@@ -3691,8 +3704,9 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           break;
         }
       }
-      if (modded_ready && want_pan_client && file_exists_nonempty_w(pan_src)) {
-        copy_file_w_safe(pan_src, pan_dst);
+      if (modded_ready && strcmp(loader, "Fabric") == 0 && strcmp(mc_ver, "1.21.4") == 0 &&
+          want_pan_client && file_exists_nonempty_w(pan_src)) {
+        can_install_pan_client = 1;
       }
     }
     if (modded_ready && mod_req_count > 0) {
@@ -3857,6 +3871,22 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           }
         }
         pan_json_free(mdata);
+      }
+
+      if (can_install_pan_client) {
+        int has_fapi = 0;
+        for (size_t k = 0; k < res_cnt; k++) {
+          if (strcmp(res_projs[k], "P7dR8mSH") == 0 && res_files[k][0]) {
+            has_fapi = 1;
+            break;
+          }
+        }
+        if (has_fapi) {
+          wchar_t pan_dst[MAX_PATH], pan_src[MAX_PATH];
+          _snwprintf(pan_dst, MAX_PATH, L"%ls\\pan-client.jar", mods_dir);
+          _snwprintf(pan_src, MAX_PATH, L"%ls\\app\\assets\\mods\\pan-client.jar", g_mc.base_dir);
+          copy_file_w_safe(pan_src, pan_dst);
+        }
       }
 
       for (size_t k = 0; k < res_cnt; k++) {

@@ -30,20 +30,23 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
       - name: Build Pan Client Fabric Jar
         working-directory: pan-client-mod
-        run: gradle build --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
       - name: Stage pan-client.jar into assets/mods
         run: |
+          set -euo pipefail
           mkdir -p assets/mods
-          JAR_PATH=$(ls pan-client-mod/build/libs/pan-client-*.jar | grep -v sources | head -n1)
+          JAR_PATH=$(find pan-client-mod/build/libs -maxdepth 1 -type f -name 'pan-client-*.jar' | grep -vE '-(sources|dev|javadoc)\.jar$' | sort | head -n1)
+          test -n "$JAR_PATH"
           cp "$JAR_PATH" assets/mods/pan-client.jar
       - uses: actions/upload-artifact@v4
         with:
           name: pan-client-jar
           path: assets/mods/pan-client.jar
+          if-no-files-found: error
 
   build-windows-native-hosts:
     runs-on: ubuntu-latest

@@ -379,6 +379,14 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
   assert.match(serverPy, /"supported":/);
   assert.match(serverPy, /pan-options-initialized\.flag/);
   assert.match(serverPy, /pan-client\.json/);
+  assert.match(ps1, /net\.fabricmc:fabric-loader/);
+  assert.match(ps1, /\$loader -eq "Fabric"\) -and \(\$mcVer -eq "1\.21\.4"/);
+  assert.match(ps1, /"noisium"\s*=\s*"hasdd01q"/);
+  assert.match(ps1, /"threadtweak"\s*=\s*"vSEH1ERy"/);
+  assert.match(serverPy, /"net\.fabricmc:fabric-loader" not in cp_map/);
+  assert.match(serverPy, /loader == "Fabric"\) and \(mc_ver == "1\.21\.4"/);
+  assert.match(serverPy, /"noisium": "hasdd01q"/);
+  assert.match(serverPy, /"threadtweak": "vSEH1ERy"/);
 });
 
 
