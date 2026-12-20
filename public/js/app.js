@@ -17,6 +17,7 @@
   let skinsPromise = null;
   let javaOptionsPromise = null;
   let activePanKeyCaptureCleanup = null;
+  let bedrockInstallTimer = null;
   const unsubscribers = [];
 
   function lowEndPageSize(kind) {
@@ -1069,6 +1070,230 @@
     } finally {
       current.resourcePacks.uploading = false;
       refresh();
+    }
+  }
+
+  function stopBedrockInstallPolling() {
+    if (bedrockInstallTimer) {
+      window.clearInterval(bedrockInstallTimer);
+      bedrockInstallTimer = null;
+    }
+  }
+
+  function normalizeBedrockInstallStatus(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const stateName = String(raw.state || 'idle');
+    const isBusy = Boolean(
+      raw.installing
+      || raw.active
+      || stateName === 'installing'
+      || stateName === 'verifying'
+      || stateName === 'opening_store'
+    );
+    return {
+      ...raw,
+      installing: isBusy,
+      state: stateName,
+      progress: Number(raw.progress) || 0,
+      message: String(raw.message || raw.step || ''),
+      storeUrl: raw.storeUrl || 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+      webStoreUrl: raw.webStoreUrl || 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+    };
+  }
+
+  async function refreshBedrock(showToast) {
+    const current = state();
+    if (!current || !Nexus.api.bedrock) return;
+    if (showToast) {
+      current.bedrock.loading = true;
+      if (Nexus.router.current === 'bedrock') refresh();
+    }
+    try {
+      const [status, servers, rawInstallStatus] = await Promise.all([
+        Nexus.api.bedrock.status(),
+        Nexus.api.bedrock.serversList(),
+        Nexus.api.bedrock.installStatus().catch(() => null)
+      ]);
+      const installStatus = normalizeBedrockInstallStatus(rawInstallStatus);
+      const prevStatusJson = JSON.stringify(current.bedrock.status || null);
+      const nextStatusJson = JSON.stringify(status || current.bedrock.status || null);
+      const prevInstallJson = JSON.stringify(current.bedrock.installProgress || null);
+      const nextInstallJson = (installStatus && installStatus.state && installStatus.state !== 'idle')
+        ? JSON.stringify(installStatus)
+        : prevInstallJson;
+
+      current.bedrock.status = status || current.bedrock.status;
+      current.bedrock.servers = Array.isArray(servers) ? servers : current.bedrock.servers;
+      if (installStatus && installStatus.state && installStatus.state !== 'idle') {
+        current.bedrock.installProgress = installStatus;
+        if (installStatus.installing && !bedrockInstallTimer) {
+          startBedrockInstallPolling();
+        }
+      }
+      if (showToast) toast(t('msg.bedrockChecked'));
+      if (!showToast && Nexus.router.current === 'bedrock'
+        && (prevStatusJson !== nextStatusJson || prevInstallJson !== nextInstallJson)) {
+        refresh();
+      }
+    } catch (error) {
+      if (showToast) toast(publicErrorMessage(error), 'error');
+    } finally {
+      if (current.bedrock.loading) {
+        current.bedrock.loading = false;
+        if (Nexus.router.current === 'bedrock') refresh();
+      }
+    }
+  }
+
+  function startBedrockInstallPolling() {
+    stopBedrockInstallPolling();
+    bedrockInstallTimer = window.setInterval(async () => {
+      const current = state();
+      if (!current || !Nexus.api.bedrock) {
+        stopBedrockInstallPolling();
+        return;
+      }
+      try {
+        const st = normalizeBedrockInstallStatus(await Nexus.api.bedrock.installStatus());
+        current.bedrock.installProgress = st;
+        if (!st || !st.installing) {
+          stopBedrockInstallPolling();
+          if (st && st.state === 'done') {
+            await refreshBedrock(false);
+            toast(t('msg.bedrockInstalledOk'));
+          } else if (st && st.state === 'store_required') {
+            toast(st.message || t('msg.bedrockStoreOpened'), 'warning');
+          } else if (st && st.state === 'error' && st.message) {
+            toast(st.message, 'error');
+          }
+        }
+        if (Nexus.router.current === 'bedrock') refresh();
+      } catch {
+        stopBedrockInstallPolling();
+      }
+    }, 900);
+  }
+
+  async function startBedrockInstallFlow() {
+    const current = state();
+    if (!current || !Nexus.api.bedrock) return;
+    current.bedrock.installProgress = {
+      installing: true,
+      state: 'installing',
+      progress: 12,
+      message: t('bedrock.installStarting'),
+      storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+      webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+    };
+    if (Nexus.router.current === 'bedrock') refresh();
+    try {
+      const res = await Nexus.api.bedrock.install();
+      if (res && res.started) {
+        current.bedrock.installProgress = {
+          installing: true,
+          state: res.state || 'installing',
+          progress: Number(res.progress) || 15,
+          message: res.message || t('bedrock.installStarting'),
+          storeUrl: res.storeUrl || 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+          webStoreUrl: res.webStoreUrl || 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+        };
+        if (Nexus.router.current === 'bedrock') refresh();
+        startBedrockInstallPolling();
+        return;
+      }
+      current.bedrock.installProgress = {
+        installing: false,
+        state: (res && res.state) || 'store_required',
+        progress: (res && Number(res.progress)) || 0,
+        message: (res && res.message) || t('bedrock.installWebBanner'),
+        storeUrl: (res && res.storeUrl) || 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+        webStoreUrl: (res && res.webStoreUrl) || 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+      };
+      if (res && res.state === 'store_required' && !res.webPreview) {
+        toast(res.message || t('msg.bedrockStoreOpened'), 'warning');
+      } else if (res && res.state === 'error' && res.message) {
+        toast(res.message, 'error');
+      }
+      if (Nexus.router.current === 'bedrock') refresh();
+    } catch (error) {
+      current.bedrock.installProgress = {
+        installing: false,
+        state: 'error',
+        progress: 0,
+        message: publicErrorMessage(error),
+        storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+        webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+      };
+      toast(publicErrorMessage(error), 'error');
+      if (Nexus.router.current === 'bedrock') refresh();
+    }
+  }
+
+  async function promptAndInstallBedrock() {
+    const accepted = await confirmModal({
+      title: t('bedrock.confirmInstallTitle'),
+      message: t('bedrock.confirmInstallMsg'),
+      confirmLabel: t('bedrock.confirmInstallYes'),
+      cancelLabel: t('bedrock.confirmInstallNo'),
+      danger: false
+    });
+    if (accepted) {
+      await startBedrockInstallFlow();
+    }
+  }
+
+  async function launchBedrockFlow(opts) {
+    const current = state();
+    if (!current || !Nexus.api.bedrock) return;
+    const options = opts || {};
+    current.bedrock.launching = true;
+    if (Nexus.router.current === 'bedrock') refresh();
+    try {
+      const res = await Nexus.api.bedrock.launch({
+        preview: Boolean(options.preview),
+        server: options.server || null
+      });
+      if (res && res.ok && res.launched) {
+        if (options.server && options.server.name) {
+          toast(t('msg.bedrockServerLaunched', { name: options.server.name }));
+        } else {
+          toast(t('msg.bedrockLaunched'));
+        }
+        return;
+      }
+      if (res && (!res.installed || res.code === 'BEDROCK_NOT_INSTALLED')) {
+        current.bedrock.launching = false;
+        if (Nexus.router.current === 'bedrock') refresh();
+        await promptAndInstallBedrock();
+        return;
+      }
+      toast((res && res.error) || t('bedrock.statusNotInstalledDesc'), 'error');
+    } catch (error) {
+      toast(publicErrorMessage(error), 'error');
+    } finally {
+      current.bedrock.launching = false;
+      if (Nexus.router.current === 'bedrock') refresh();
+    }
+  }
+
+  async function handleBedrockPackFiles(fileList) {
+    const current = state();
+    if (!current || !fileList || fileList.length === 0 || !Nexus.api.bedrock) return;
+    current.bedrock.uploadingPack = true;
+    if (Nexus.router.current === 'bedrock') refresh();
+    try {
+      const res = await Nexus.api.bedrock.importPackFiles(fileList);
+      if (res && res.imported > 0) {
+        toast(t('msg.bedrockPackImported', { count: res.imported }));
+      }
+      if (res && Array.isArray(res.errors) && res.errors.length > 0) {
+        toast(res.errors[0], 'error');
+      }
+    } catch (error) {
+      toast(publicErrorMessage(error), 'error');
+    } finally {
+      current.bedrock.uploadingPack = false;
+      if (Nexus.router.current === 'bedrock') refresh();
     }
   }
 
@@ -2468,6 +2693,71 @@
         break;
       }
 
+      case 'bedrock-play': {
+        const usePreview = Boolean(current.bedrock && current.bedrock.preview
+          && current.bedrock.status && current.bedrock.status.previewInstalled);
+        await launchBedrockFlow({ preview: usePreview });
+        break;
+      }
+
+      case 'bedrock-install': {
+        await startBedrockInstallFlow();
+        break;
+      }
+
+      case 'bedrock-refresh': {
+        await refreshBedrock(true);
+        break;
+      }
+
+      case 'bedrock-set-edition': {
+        const ed = node.getAttribute('data-edition') === 'preview' ? 'preview' : 'release';
+        current.bedrock.preview = ed === 'preview';
+        refresh();
+        break;
+      }
+
+      case 'bedrock-connect-server': {
+        const srvId = node.getAttribute('data-id');
+        const server = (current.bedrock && Array.isArray(current.bedrock.servers) ? current.bedrock.servers : [])
+          .find((item) => item && item.id === srvId);
+        if (!server) break;
+        const usePreview = Boolean(current.bedrock && current.bedrock.preview
+          && current.bedrock.status && current.bedrock.status.previewInstalled);
+        await launchBedrockFlow({ preview: usePreview, server });
+        break;
+      }
+
+      case 'bedrock-remove-server': {
+        const srvId = node.getAttribute('data-id');
+        if (!srvId || !Nexus.api.bedrock) break;
+        try {
+          current.bedrock.servers = await Nexus.api.bedrock.serversRemove(srvId);
+          refresh();
+          toast(t('msg.bedrockServerRemoved'));
+        } catch (error) {
+          toast(publicErrorMessage(error), 'error');
+        }
+        break;
+      }
+
+      case 'bedrock-import-pick': {
+        const input = document.getElementById('bedrock-pack-input');
+        if (input) input.click();
+        break;
+      }
+
+      case 'bedrock-open-folder': {
+        try {
+          const res = await Nexus.api.bedrock.openFolder();
+          if (res && res.ok === false && res.error) toast(res.error, 'error');
+          else toast(t('msg.bedrockFolderOpened'));
+        } catch (error) {
+          toast(publicErrorMessage(error), 'error');
+        }
+        break;
+      }
+
       case 'start-tour':
         if (Nexus.tour && typeof Nexus.tour.start === 'function') {
           Nexus.tour.start(0);
@@ -2538,6 +2828,12 @@
       if (rpackZone && !event.target.closest('button, input, a, label')) {
         const input = document.getElementById('rpacks-file-input');
         if (input) input.click();
+        return;
+      }
+      const bedrockZone = event.target.closest('#bedrock-dropzone');
+      if (bedrockZone && !event.target.closest('button, input, a, label')) {
+        const input = document.getElementById('bedrock-pack-input');
+        if (input) input.click();
       }
     });
 
@@ -2545,6 +2841,10 @@
       if (event.target && event.target.id === 'rpacks-dropzone' && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault();
         const input = document.getElementById('rpacks-file-input');
+        if (input) input.click();
+      } else if (event.target && event.target.id === 'bedrock-dropzone' && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        const input = document.getElementById('bedrock-pack-input');
         if (input) input.click();
       }
     });
@@ -2554,7 +2854,11 @@
       return Boolean(types && Array.from(types).includes('Files'));
     };
 
-    const getDropZone = (target) => target && (target.closest('#mods-dropzone') || target.closest('#rpacks-dropzone'));
+    const getDropZone = (target) => target && (
+      target.closest('#mods-dropzone')
+      || target.closest('#rpacks-dropzone')
+      || target.closest('#bedrock-dropzone')
+    );
 
     document.addEventListener('dragover', (event) => {
       if (hasDraggedFiles(event)) event.preventDefault();
@@ -2593,13 +2897,15 @@
     root.addEventListener('drop', (event) => {
       const modsZone = event.target.closest('#mods-dropzone');
       const rpacksZone = event.target.closest('#rpacks-dropzone');
-      const zone = modsZone || rpacksZone;
+      const bedrockZone = event.target.closest('#bedrock-dropzone');
+      const zone = modsZone || rpacksZone || bedrockZone;
       if (!zone) return;
       event.preventDefault();
       zone.classList.remove('is-dragover');
       const files = event.dataTransfer && event.dataTransfer.files;
       if (files && files.length) {
-        if (rpacksZone) handleResourcePackFiles(files);
+        if (bedrockZone) handleBedrockPackFiles(files);
+        else if (rpacksZone) handleResourcePackFiles(files);
         else handleCustomModFiles(files);
       }
     });
@@ -2783,6 +3089,10 @@
         const files = target.files ? Array.from(target.files) : [];
         target.value = '';
         if (files.length) handleResourcePackFiles(files);
+      } else if (target.id === 'bedrock-pack-input') {
+        const files = target.files ? Array.from(target.files) : [];
+        target.value = '';
+        if (files.length) handleBedrockPackFiles(files);
       } else if (target.classList && target.classList.contains('rpack-toggle')) {
         const id = target.getAttribute('data-id');
         if (id && Nexus.api.resourcePacks) {
@@ -2793,6 +3103,27 @@
             })
             .catch((error) => toast(publicErrorMessage(error), 'error'));
         }
+      }
+    });
+
+    root.addEventListener('submit', async (event) => {
+      const form = event.target && event.target.closest('#bedrock-server-form');
+      if (!form) return;
+      event.preventDefault();
+      const current = state();
+      if (!current || !Nexus.api.bedrock) return;
+      const nameInput = document.getElementById('bedrock-srv-name');
+      const hostInput = document.getElementById('bedrock-srv-host');
+      const portInput = document.getElementById('bedrock-srv-port');
+      const name = nameInput ? nameInput.value : '';
+      const host = hostInput ? hostInput.value : '';
+      const port = portInput ? Number(portInput.value) : 19132;
+      try {
+        current.bedrock.servers = await Nexus.api.bedrock.serversAdd({ name, host, port });
+        refresh();
+        toast(t('msg.bedrockServerAdded', { name: String(name).trim() }));
+      } catch (error) {
+        toast(publicErrorMessage(error), 'error');
       }
     });
   }
@@ -2847,7 +3178,8 @@
     try {
       const [
         info, hostStatus, config, auth, sessionStatus, installStatus, launchStatus, loaderStatus,
-        installationStatus, logoInfo, customModList, resourcePackList, resourcePackFolderBinding
+        installationStatus, logoInfo, customModList, resourcePackList, resourcePackFolderBinding,
+        bedrockStatus, bedrockServers
       ] = await Promise.all([
         Nexus.api.getInfo(),
         Nexus.api.info && typeof Nexus.api.info.hostStatus === 'function'
@@ -2865,7 +3197,9 @@
         Nexus.api.resourcePacks ? Nexus.api.resourcePacks.list().catch(() => []) : Promise.resolve([]),
         Nexus.api.resourcePacks && typeof Nexus.api.resourcePacks.folderStatus === 'function'
           ? Nexus.api.resourcePacks.folderStatus().catch(() => null)
-          : Promise.resolve(null)
+          : Promise.resolve(null),
+        Nexus.api.bedrock ? Nexus.api.bedrock.status().catch(() => null) : Promise.resolve(null),
+        Nexus.api.bedrock ? Nexus.api.bedrock.serversList().catch(() => []) : Promise.resolve([])
       ]);
 
       if (Nexus.i18n && Nexus.i18n.hasChosenLang() && config && config.general) {
@@ -2983,6 +3317,15 @@
           stale: false
         },
         apkStatus: { available: false, source: 'none', filename: 'launcher-mobile.apk', downloadUrl: null },
+        bedrock: {
+          status: bedrockStatus || null,
+          servers: Array.isArray(bedrockServers) ? bedrockServers : [],
+          installProgress: null,
+          loading: false,
+          launching: false,
+          uploadingPack: false,
+          preview: Boolean(config && config.bedrock && config.bedrock.preferredEdition === 'preview')
+        },
         ui: { search: '', filter: 'all', sort: 'newest', limit: lowEndPageSize('versions') }
       };
 
@@ -3024,6 +3367,7 @@
         if (view === 'folders') refreshFolders().catch(() => {});
         if (view === 'mods') refreshCustomMods().catch(() => {});
         if (view === 'resourcepacks') refreshResourcePacks().catch(() => {});
+        if (view === 'bedrock') refreshBedrock(false).catch(() => {});
         if (view === 'installations') refreshInstallationStatus().catch(() => {});
         if (view === 'skins') ensureSkins(false).catch(() => {});
       };
@@ -3037,9 +3381,11 @@
       }
       if (Nexus.router.current === 'folders') refreshFolders().catch(() => {});
       if (Nexus.router.current === 'resourcepacks') refreshResourcePacks().catch(() => {});
+      if (Nexus.router.current === 'bedrock') refreshBedrock(false).catch(() => {});
       if (Nexus.router.current === 'skins') ensureSkins(false).catch(() => {});
       window.addEventListener('pagehide', () => {
         clearPanKeyCapture();
+        stopBedrockInstallPolling();
         cancelPendingSearch();
         for (const dispose of unsubscribers.splice(0)) {
           try { dispose(); } catch { /* La ventana ya se está cerrando. */ }

@@ -471,6 +471,9 @@
               <button type="button" class="btn btn-sm btn-outline-accent" data-action="navigate" data-view="resourcepacks">
                 <span data-icon="pack"></span> ${escapeHtml(t('home.shortcutRpacks'))}
               </button>
+              <button type="button" class="btn btn-sm btn-outline-accent" data-action="navigate" data-view="bedrock">
+                <span data-icon="gamepad"></span> ${escapeHtml(t('home.shortcutBedrock', null, 'Minecraft Bedrock'))}
+              </button>
               <button type="button" class="btn btn-sm btn-outline-accent" data-action="android-export-pack">
                 <span data-icon="smartphone"></span> ${escapeHtml(t('home.shortcutAndroidPack'))}
               </button>

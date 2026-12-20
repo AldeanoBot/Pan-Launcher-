@@ -20,6 +20,11 @@ int pan_mc_install_java(int req_major, char* out_buf, size_t out_cap);
 void pan_mc_get_status_json(char* out_buf, size_t out_cap);
 void pan_mc_shutdown(void);
 
+int pan_mc_bedrock_status_json(char* out_buf, size_t out_cap);
+int pan_mc_bedrock_launch(const char* req_json, size_t req_len, char* out_buf, size_t out_cap);
+int pan_mc_bedrock_install_start(char* out_buf, size_t out_cap);
+void pan_mc_bedrock_install_status_json(char* out_buf, size_t out_cap);
+
 #ifdef __cplusplus
 }
 #endif

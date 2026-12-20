@@ -91,6 +91,12 @@ test('buildWindowsSelfContainedBat embeds hardened run.ps1, server.ps1, launch.p
   assert.match(serverPs1, /api\/local\/resourcepacks\/upload/);
   assert.match(serverPs1, /api\/local\/resourcepacks\/delete/);
   assert.match(serverPs1, /api\/local\/resourcepacks\/open-folder/);
+  assert.match(serverPs1, /"bedrock":true/);
+  assert.match(serverPs1, /api\/local\/bedrock/);
+  assert.match(serverPs1, /api\/local\/bedrock\/launch/);
+  assert.match(serverPs1, /api\/local\/bedrock\/install/);
+  assert.match(serverPs1, /9NBLGGH2JHXJ/);
+  assert.match(serverPs1, /Get-BedrockPackageStatus/);
   assert.match(serverPs1, /Test-IsLoopbackOrigin/);
   assert.match(serverPs1, /Test-BlockedIpAddress/);
   assert.doesNotMatch(serverPs1, /Access-Control-Allow-Origin.*'\*'/);
@@ -241,6 +247,10 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
   assert.match(serverPy, /api\/local\/resourcepacks\/upload/);
   assert.match(serverPy, /api\/local\/resourcepacks\/delete/);
   assert.match(serverPy, /api\/local\/resourcepacks\/open-folder/);
+  assert.match(serverPy, /"bedrock": True/);
+  assert.match(serverPy, /api\/local\/bedrock/);
+  assert.match(serverPy, /api\/local\/bedrock\/launch/);
+  assert.match(serverPy, /get_bedrock_status/);
   assert.match(serverPy, /_check_origin/);
   assert.match(serverPy, /is_blocked_ip/);
   assert.doesNotMatch(serverPy, /"Access-Control-Allow-Origin", "\*"/);

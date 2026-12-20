@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <bcrypt.h>
+#include <shellapi.h>
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -4897,4 +4898,436 @@ int pan_mc_apply_options_now(const char* req_json_str, size_t req_len, char* err
   pan_json_free(root);
   return 1;
 }
+
+/* =========================================================================
+ * Minecraft for Windows (Bedrock Edition) Detection, Launch & Auto-Install
+ * ========================================================================= */
+
+typedef struct {
+  int installed;
+  char version[64];
+  char package_family[128];
+  int preview_installed;
+  char preview_version[64];
+  char com_mojang_dir[MAX_PATH * 3];
+} PanBedrockPkgInfo;
+
+typedef struct {
+  volatile LONG active;
+  char state[32];
+  int progress;
+  char step[512];
+  char error[1024];
+  int installed;
+  int opened_store;
+  char version[64];
+} PanBedrockInstallState;
+
+static PanBedrockInstallState g_bedrock_install = {0, "idle", 0, "", "", 0, 0, ""};
+
+static int run_hidden_capture_w(
+    const wchar_t* cmd_line_ro,
+    char* out_buf,
+    size_t out_cap,
+    DWORD timeout_ms,
+    DWORD* exit_code_out) {
+  if (out_buf && out_cap > 0) out_buf[0] = '\0';
+  if (exit_code_out) *exit_code_out = 1;
+  if (!cmd_line_ro) return 0;
+
+  wchar_t cmd[4096];
+  wcsncpy(cmd, cmd_line_ro, 4095);
+  cmd[4095] = L'\0';
+
+  SECURITY_ATTRIBUTES sa;
+  ZeroMemory(&sa, sizeof(sa));
+  sa.nLength = sizeof(sa);
+  sa.bInheritHandle = TRUE;
+  HANDLE hRead = NULL, hWrite = NULL;
+  int has_pipe = CreatePipe(&hRead, &hWrite, &sa, 0);
+  if (has_pipe) SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
+
+  STARTUPINFOW si;
+  PROCESS_INFORMATION pi;
+  ZeroMemory(&si, sizeof(si));
+  ZeroMemory(&pi, sizeof(pi));
+  si.cb = sizeof(si);
+  if (has_pipe) {
+    si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput = hWrite;
+    si.hStdError = hWrite;
+    si.hStdInput = INVALID_HANDLE_VALUE;
+  }
+
+  if (!CreateProcessW(NULL, cmd, NULL, NULL, has_pipe ? TRUE : FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+    if (hWrite) CloseHandle(hWrite);
+    if (hRead) CloseHandle(hRead);
+    return 0;
+  }
+  if (hWrite) {
+    CloseHandle(hWrite);
+    hWrite = NULL;
+  }
+
+  size_t len = 0;
+  if (has_pipe && hRead) {
+    if (out_buf && out_cap > 1) {
+      DWORD rd = 0;
+      while (len + 1 < out_cap &&
+             ReadFile(hRead, out_buf + len, (DWORD)(out_cap - 1 - len), &rd, NULL) && rd > 0) {
+        len += (size_t)rd;
+      }
+      out_buf[len] = '\0';
+    } else {
+      char sink[512];
+      DWORD rd = 0;
+      while (ReadFile(hRead, sink, sizeof(sink), &rd, NULL) && rd > 0) {}
+    }
+    CloseHandle(hRead);
+    hRead = NULL;
+  }
+
+  DWORD wr = WaitForSingleObject(pi.hProcess, timeout_ms);
+  DWORD ec = 1;
+  if (wr == WAIT_OBJECT_0) {
+    GetExitCodeProcess(pi.hProcess, &ec);
+  } else {
+    TerminateProcess(pi.hProcess, 1);
+  }
+  if (exit_code_out) *exit_code_out = ec;
+  CloseHandle(pi.hThread);
+  CloseHandle(pi.hProcess);
+  return 1;
+}
+
+static void url_encode_utf8(const char* src, char* dst, size_t cap) {
+  static const char HEX[] = "0123456789ABCDEF";
+  size_t j = 0;
+  for (size_t i = 0; src && src[i] && j + 4 < cap; i++) {
+    unsigned char c = (unsigned char)src[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+      dst[j++] = (char)c;
+    } else {
+      dst[j++] = '%';
+      dst[j++] = HEX[(c >> 4) & 0x0F];
+      dst[j++] = HEX[c & 0x0F];
+    }
+  }
+  dst[j] = '\0';
+}
+
+static void query_bedrock_pkg_info(PanBedrockPkgInfo* info) {
+  ZeroMemory(info, sizeof(*info));
+  strcpy(info->package_family, "Microsoft.MinecraftUWP_8wekyb3d8bbwe");
+
+  wchar_t localApp[MAX_PATH] = L"";
+  if (GetEnvironmentVariableW(L"LOCALAPPDATA", localApp, MAX_PATH) > 0) {
+    wchar_t comMojang[MAX_PATH];
+    _snwprintf(comMojang, MAX_PATH,
+               L"%ls\\Packages\\Microsoft.MinecraftUWP_8wekyb3d8bbwe\\LocalState\\games\\com.mojang",
+               localApp);
+    comMojang[MAX_PATH - 1] = L'\0';
+    wide_to_utf8(comMojang, info->com_mojang_dir, sizeof(info->com_mojang_dir));
+  }
+
+  static const wchar_t* PS_CHECK =
+      L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "
+      L"\"$ErrorActionPreference='SilentlyContinue';"
+      L"$p=Get-AppxPackage -Name 'Microsoft.MinecraftUWP'|Select-Object -First 1;"
+      L"if(-not $p){$p=Get-AppxPackage|Where-Object{$_.Name -in @('Microsoft.MinecraftWindows','Microsoft.MinecraftBedrock')}|Select-Object -First 1};"
+      L"$b=Get-AppxPackage -Name 'Microsoft.MinecraftWindowsBeta'|Select-Object -First 1;"
+      L"@{installed=($null -ne $p);version=$(if($p){[string]$p.Version}else{''});"
+      L"packageFamilyName=$(if($p -and $p.PackageFamilyName){[string]$p.PackageFamilyName}else{'Microsoft.MinecraftUWP_8wekyb3d8bbwe'});"
+      L"previewInstalled=($null -ne $b);previewVersion=$(if($b){[string]$b.Version}else{''})}"
+      L"|ConvertTo-Json -Compress\"";
+
+  char jsonOut[2048] = {0};
+  DWORD ec = 1;
+  if (run_hidden_capture_w(PS_CHECK, jsonOut, sizeof(jsonOut), 12000, &ec) && jsonOut[0]) {
+    const char* jstart = strchr(jsonOut, '{');
+    if (jstart) {
+      PanJsonValue* root = pan_json_parse(jstart, strlen(jstart));
+      if (root && root->type == PAN_JSON_OBJECT) {
+        info->installed = pan_json_bool(pan_json_get(root, "installed"), 0);
+        const char* ver = pan_json_str(pan_json_get(root, "version"), "");
+        const char* fam = pan_json_str(pan_json_get(root, "packageFamilyName"), "");
+        info->preview_installed = pan_json_bool(pan_json_get(root, "previewInstalled"), 0);
+        const char* pver = pan_json_str(pan_json_get(root, "previewVersion"), "");
+        if (ver[0]) {
+          strncpy(info->version, ver, sizeof(info->version) - 1);
+          info->installed = 1;
+        }
+        if (fam[0]) {
+          strncpy(info->package_family, fam, sizeof(info->package_family) - 1);
+        }
+        if (pver[0]) {
+          strncpy(info->preview_version, pver, sizeof(info->preview_version) - 1);
+          info->preview_installed = 1;
+        }
+      }
+      pan_json_free(root);
+    }
+  }
+}
+
+int pan_mc_bedrock_status_json(char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return 0;
+  PanBedrockPkgInfo info;
+  query_bedrock_pkg_info(&info);
+
+  char ev[128] = "", epv[128] = "", efam[256] = "", ecm[MAX_PATH * 3] = "";
+  sanitize_json_str(info.version, ev, sizeof(ev));
+  sanitize_json_str(info.preview_version, epv, sizeof(epv));
+  sanitize_json_str(info.package_family, efam, sizeof(efam));
+  sanitize_json_str(info.com_mojang_dir, ecm, sizeof(ecm));
+
+  _snprintf(
+      out_buf, out_cap,
+      "{\"ok\":true,\"supportedPlatform\":true,\"platform\":\"windows\","
+      "\"installed\":%s,\"previewInstalled\":%s,"
+      "\"canLaunchBedrock\":true,\"canAutoInstall\":true,"
+      "\"editionName\":\"Minecraft for Windows\","
+      "\"version\":\"%s\",\"previewVersion\":\"%s\","
+      "\"packageFamilyName\":\"%s\","
+      "\"mcpelauncherInstalled\":false,"
+      "\"storeProductId\":\"9NBLGGH2JHXJ\","
+      "\"storeUrl\":\"ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ\","
+      "\"webStoreUrl\":\"https://apps.microsoft.com/detail/9NBLGGH2JHXJ\","
+      "\"comMojangDir\":\"%s\"}",
+      info.installed ? "true" : "false",
+      info.preview_installed ? "true" : "false",
+      ev, epv, efam, ecm);
+  out_buf[out_cap - 1] = '\0';
+  return 1;
+}
+
+int pan_mc_bedrock_launch(const char* req_json_str, size_t req_len, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return 0;
+
+  int want_preview = 0;
+  char srv_name[64] = "";
+  char srv_host[256] = "";
+  int srv_port = 19132;
+
+  if (req_json_str && req_len > 0) {
+    PanJsonValue* root = pan_json_parse(req_json_str, req_len);
+    if (root && root->type == PAN_JSON_OBJECT) {
+      want_preview = pan_json_bool(pan_json_get(root, "preview"), 0);
+      const PanJsonValue* srv = pan_json_get(root, "server");
+      if (srv && srv->type == PAN_JSON_OBJECT) {
+        const char* rn = pan_json_str(pan_json_get(srv, "name"), "");
+        const char* rh = pan_json_str(pan_json_get(srv, "host"), "");
+        int rp = (int)pan_json_num(pan_json_get(srv, "port"), 19132);
+        if (rp < 1 || rp > 65535) rp = 19132;
+        srv_port = rp;
+        size_t ni = 0;
+        for (size_t i = 0; rn[i] && ni + 1 < sizeof(srv_name); i++) {
+          char ch = rn[i];
+          if (ch == '|' || ch == '?' || ch == '&' || ch == '<' || ch == '>' || ch == '\\' || ch == '/') ch = ' ';
+          srv_name[ni++] = ch;
+        }
+        srv_name[ni] = '\0';
+        size_t hi = 0;
+        for (size_t i = 0; rh[i] && hi + 1 < sizeof(srv_host); i++) {
+          unsigned char ch = (unsigned char)rh[i];
+          if (isalnum(ch) || ch == '.' || ch == '_' || ch == '-') {
+            srv_host[hi++] = (char)ch;
+          }
+        }
+        srv_host[hi] = '\0';
+      }
+    }
+    pan_json_free(root);
+  }
+
+  PanBedrockPkgInfo info;
+  query_bedrock_pkg_info(&info);
+  int is_inst = want_preview ? info.preview_installed : info.installed;
+  if (!is_inst) {
+    _snprintf(
+        out_buf, out_cap,
+        "{\"ok\":false,\"installed\":false,\"code\":\"BEDROCK_NOT_INSTALLED\","
+        "\"storeProductId\":\"9NBLGGH2JHXJ\","
+        "\"error\":\"Minecraft for Windows no est\\u00e1 instalado en este equipo.\"}");
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+
+  char uri_u8[768];
+  if (srv_host[0]) {
+    char enc_name[256] = "";
+    url_encode_utf8(srv_name[0] ? srv_name : srv_host, enc_name, sizeof(enc_name));
+    _snprintf(uri_u8, sizeof(uri_u8), "%s?addExternalServer=%s|%s:%d",
+              want_preview ? "minecraft-preview://" : "minecraft://",
+              enc_name, srv_host, srv_port);
+  } else {
+    _snprintf(uri_u8, sizeof(uri_u8), "%s",
+              want_preview ? "minecraft-preview://" : "minecraft://");
+  }
+  uri_u8[sizeof(uri_u8) - 1] = '\0';
+
+  wchar_t uri_w[768];
+  utf8_to_wide(uri_u8, uri_w, 768);
+  HINSTANCE hRes = ShellExecuteW(NULL, L"open", uri_w, NULL, NULL, SW_SHOWNORMAL);
+  if ((INT_PTR)hRes <= 32 && !srv_host[0]) {
+    wchar_t appsArgs[256];
+    wchar_t famW[128];
+    utf8_to_wide(want_preview ? "Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe" : info.package_family, famW, 128);
+    _snwprintf(appsArgs, 256, L"shell:AppsFolder\\%ls!App", famW);
+    appsArgs[255] = L'\0';
+    hRes = ShellExecuteW(NULL, L"open", L"explorer.exe", appsArgs, NULL, SW_SHOWNORMAL);
+  }
+
+  if ((INT_PTR)hRes <= 32) {
+    _snprintf(out_buf, out_cap,
+              "{\"ok\":false,\"installed\":true,\"error\":\"No se pudo abrir el protocolo minecraft:// en Windows.\"}");
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+
+  char e_uri[1024] = "", e_ver[128] = "";
+  sanitize_json_str(uri_u8, e_uri, sizeof(e_uri));
+  sanitize_json_str(want_preview ? info.preview_version : info.version, e_ver, sizeof(e_ver));
+  _snprintf(out_buf, out_cap,
+            "{\"ok\":true,\"installed\":true,\"launched\":true,\"version\":\"%s\",\"uri\":\"%s\"}",
+            e_ver, e_uri);
+  out_buf[out_cap - 1] = '\0';
+  return 1;
+}
+
+static void set_bedrock_install_state(
+    const char* st,
+    int progress,
+    const char* step,
+    const char* err,
+    int installed,
+    int opened_store,
+    const char* ver) {
+  if (g_mc.initialized) EnterCriticalSection(&g_mc.cs);
+  strncpy(g_bedrock_install.state, st ? st : "idle", sizeof(g_bedrock_install.state) - 1);
+  g_bedrock_install.state[sizeof(g_bedrock_install.state) - 1] = '\0';
+  g_bedrock_install.progress = progress;
+  if (step) {
+    strncpy(g_bedrock_install.step, step, sizeof(g_bedrock_install.step) - 1);
+    g_bedrock_install.step[sizeof(g_bedrock_install.step) - 1] = '\0';
+  }
+  if (err) {
+    strncpy(g_bedrock_install.error, err, sizeof(g_bedrock_install.error) - 1);
+    g_bedrock_install.error[sizeof(g_bedrock_install.error) - 1] = '\0';
+  }
+  g_bedrock_install.installed = installed;
+  g_bedrock_install.opened_store = opened_store;
+  if (ver) {
+    strncpy(g_bedrock_install.version, ver, sizeof(g_bedrock_install.version) - 1);
+    g_bedrock_install.version[sizeof(g_bedrock_install.version) - 1] = '\0';
+  }
+  if (g_mc.initialized) LeaveCriticalSection(&g_mc.cs);
+}
+
+static DWORD WINAPI BedrockInstallThread(LPVOID param) {
+  (void)param;
+  PanBedrockPkgInfo pre;
+  query_bedrock_pkg_info(&pre);
+  if (pre.installed) {
+    set_bedrock_install_state("done", 100, "Minecraft for Windows ya está instalado.", "", 1, 0, pre.version);
+    InterlockedExchange(&g_bedrock_install.active, 0);
+    return 0;
+  }
+
+  set_bedrock_install_state(
+      "installing", 25,
+      "Descargando e instalando la última versión oficial desde Microsoft Store (winget)...",
+      "", 0, 0, "");
+
+  char wgOut[8192] = {0};
+  DWORD wgEc = 1;
+  static const wchar_t* WINGET_CMD =
+      L"winget.exe install --id 9NBLGGH2JHXJ --source msstore --accept-package-agreements --accept-source-agreements --silent";
+  int spawned = run_hidden_capture_w(WINGET_CMD, wgOut, sizeof(wgOut), 300000, &wgEc);
+
+  set_bedrock_install_state("verifying", 82, "Verificando paquete Microsoft.MinecraftUWP en Windows...", "", 0, 0, "");
+  PanBedrockPkgInfo post;
+  query_bedrock_pkg_info(&post);
+
+  if (post.installed) {
+    set_bedrock_install_state(
+        "done", 100,
+        "¡Minecraft for Windows instalado en su última versión oficial!",
+        "", 1, 0, post.version);
+  } else {
+    ShellExecuteW(NULL, L"open", L"ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ", NULL, NULL, SW_SHOWNORMAL);
+    const char* reason = !spawned
+        ? "Winget no está disponible en este equipo. Se abrió Microsoft Store para instalar la última versión oficial de Minecraft for Windows."
+        : "Microsoft Store requiere tu cuenta o confirmación de licencia para completar la descarga. Se abrió Microsoft Store directamente en Minecraft for Windows.";
+    set_bedrock_install_state(
+        "store_required", 100,
+        reason,
+        reason, 0, 1, "");
+  }
+
+  InterlockedExchange(&g_bedrock_install.active, 0);
+  return 0;
+}
+
+int pan_mc_bedrock_install_start(char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return 0;
+  if (InterlockedCompareExchange(&g_bedrock_install.active, 1, 0) != 0) {
+    _snprintf(out_buf, out_cap, "{\"ok\":true,\"started\":true,\"alreadyRunning\":true}");
+    out_buf[out_cap - 1] = '\0';
+    return 1;
+  }
+  set_bedrock_install_state(
+      "installing", 10,
+      "Preparando instalación oficial de Minecraft for Windows...",
+      "", 0, 0, "");
+  HANDLE hT = CreateThread(NULL, 0, BedrockInstallThread, NULL, 0, NULL);
+  if (!hT) {
+    InterlockedExchange(&g_bedrock_install.active, 0);
+    set_bedrock_install_state("error", 100, "No se pudo iniciar el hilo de instalación.", "No se pudo crear el hilo.", 0, 0, "");
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"No se pudo iniciar la instalaci\\u00f3n.\"}");
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+  CloseHandle(hT);
+  _snprintf(out_buf, out_cap, "{\"ok\":true,\"started\":true}");
+  out_buf[out_cap - 1] = '\0';
+  return 1;
+}
+
+void pan_mc_bedrock_install_status_json(char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return;
+  if (g_mc.initialized) EnterCriticalSection(&g_mc.cs);
+  char e_st[64], e_step[1024], e_err[2048], e_ver[128];
+  sanitize_json_str(g_bedrock_install.state, e_st, sizeof(e_st));
+  sanitize_json_str(g_bedrock_install.step, e_step, sizeof(e_step));
+  sanitize_json_str(g_bedrock_install.error, e_err, sizeof(e_err));
+  sanitize_json_str(g_bedrock_install.version, e_ver, sizeof(e_ver));
+  int prog = g_bedrock_install.progress;
+  int inst = g_bedrock_install.installed;
+  int opened = g_bedrock_install.opened_store;
+  int active = (int)InterlockedCompareExchange(&g_bedrock_install.active, 0, 0);
+  if (g_mc.initialized) LeaveCriticalSection(&g_mc.cs);
+
+  _snprintf(
+      out_buf, out_cap,
+      "{\"ok\":true,\"installing\":%s,\"active\":%s,\"state\":\"%s\",\"progress\":%d,"
+      "\"message\":\"%s\",\"step\":\"%s\",\"error\":%s%s%s,\"installed\":%s,\"openedStore\":%s,\"version\":\"%s\","
+      "\"storeUrl\":\"ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ\","
+      "\"webStoreUrl\":\"https://apps.microsoft.com/detail/9NBLGGH2JHXJ\"}",
+      active ? "true" : "false",
+      active ? "true" : "false",
+      e_st[0] ? e_st : "idle",
+      prog,
+      e_step,
+      e_step,
+      e_err[0] ? "\"" : "null",
+      e_err[0] ? e_err : "",
+      e_err[0] ? "\"" : "",
+      inst ? "true" : "false",
+      opened ? "true" : "false",
+      e_ver);
+  out_buf[out_cap - 1] = '\0';
+}
+
 

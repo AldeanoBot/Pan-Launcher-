@@ -1405,6 +1405,101 @@ static void HandleResourcePacksOpenFolder(SOCKET clientSock) {
   SendJsonResponse(clientSock, 200, "{\"ok\":true}");
 }
 
+static void SanitizeBedrockPackNameA(const char* raw, char* out, size_t cap) {
+  if (!out || cap == 0) return;
+  const char* base = raw ? strrchr(raw, '/') : NULL;
+  const char* base2 = raw ? strrchr(raw, '\\') : NULL;
+  if (base2 && (!base || base2 > base)) base = base2;
+  const char* src = base ? (base + 1) : (raw ? raw : "");
+  size_t j = 0;
+  for (size_t i = 0; src[i] && j + 16 < cap; i++) {
+    unsigned char c = (unsigned char)src[i];
+    if (isalnum(c) || c == '.' || c == '-' || c == '_' || c == ' ') {
+      out[j++] = (char)c;
+    } else {
+      out[j++] = '_';
+    }
+  }
+  out[j] = '\0';
+  if (!out[0]) strcpy(out, "pack.mcpack");
+  const char* dot = strrchr(out, '.');
+  if (!dot || (_stricmp(dot, ".mcpack") != 0 && _stricmp(dot, ".mcaddon") != 0 &&
+               _stricmp(dot, ".mcworld") != 0 && _stricmp(dot, ".mctemplate") != 0)) {
+    strncat(out, ".mcpack", cap - strlen(out) - 1);
+  }
+}
+
+static void HandleBedrockImportPack(SOCKET clientSock, const char* query, const char* body, size_t bodyLen) {
+  if (!body || bodyLen < 4 || (unsigned char)body[0] != 0x50 || (unsigned char)body[1] != 0x4B) {
+    SendJsonResponse(clientSock, 400, "{\"ok\":false,\"error\":\"Archivo .mcpack/.mcaddon/.mcworld no v\\u00e1lido\"}");
+    return;
+  }
+  char rawName[256] = "";
+  char safeName[256] = "";
+  ExtractQueryParamDecoded(query, "filename", rawName, sizeof(rawName));
+  SanitizeBedrockPackNameA(rawName[0] ? rawName : "pack.mcpack", safeName, sizeof(safeName));
+
+  wchar_t packsDir[MAX_PATH], wName[256], fullPath[MAX_PATH];
+  _snwprintf(packsDir, MAX_PATH, L"%ls\\bedrock-packs", g_panDir);
+  packsDir[MAX_PATH - 1] = L'\0';
+  CreateDirectoryW(g_panDir, NULL);
+  CreateDirectoryW(packsDir, NULL);
+  MultiByteToWideChar(CP_UTF8, 0, safeName, -1, wName, 256);
+  _snwprintf(fullPath, MAX_PATH, L"%ls\\%ls", packsDir, wName);
+  fullPath[MAX_PATH - 1] = L'\0';
+
+  HANDLE hFile = CreateFileW(fullPath, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (hFile == INVALID_HANDLE_VALUE) {
+    SendJsonResponse(clientSock, 500, "{\"ok\":false,\"error\":\"No se pudo guardar el pack Bedrock\"}");
+    return;
+  }
+  size_t written = 0;
+  int ok = 1;
+  while (written < bodyLen) {
+    DWORD chunk = (bodyLen - written) > 65536 ? 65536 : (DWORD)(bodyLen - written);
+    DWORD wr = 0;
+    if (!WriteFile(hFile, body + written, chunk, &wr, NULL) || wr == 0) {
+      ok = 0;
+      break;
+    }
+    written += wr;
+  }
+  CloseHandle(hFile);
+  if (!ok) {
+    DeleteFileW(fullPath);
+    SendJsonResponse(clientSock, 500, "{\"ok\":false,\"error\":\"Escritura incompleta del pack Bedrock\"}");
+    return;
+  }
+
+  ShellExecuteW(NULL, L"open", fullPath, NULL, NULL, SW_SHOWNORMAL);
+  char escFn[512] = "";
+  EscapeJsonStr(safeName, escFn, sizeof(escFn));
+  char resp[700];
+  _snprintf(resp, sizeof(resp), "{\"ok\":true,\"opened\":true,\"filename\":\"%s\",\"size\":%llu}",
+            escFn, (unsigned long long)bodyLen);
+  SendJsonResponse(clientSock, 200, resp);
+}
+
+static void HandleBedrockOpenFolder(SOCKET clientSock) {
+  wchar_t localApp[MAX_PATH] = L"";
+  wchar_t targetDir[MAX_PATH] = L"";
+  if (GetEnvironmentVariableW(L"LOCALAPPDATA", localApp, MAX_PATH) > 0) {
+    _snwprintf(targetDir, MAX_PATH,
+               L"%ls\\Packages\\Microsoft.MinecraftUWP_8wekyb3d8bbwe\\LocalState\\games\\com.mojang",
+               localApp);
+    targetDir[MAX_PATH - 1] = L'\0';
+  }
+  DWORD attr = targetDir[0] ? GetFileAttributesW(targetDir) : INVALID_FILE_ATTRIBUTES;
+  if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)) {
+    _snwprintf(targetDir, MAX_PATH, L"%ls\\bedrock-packs", g_panDir);
+    targetDir[MAX_PATH - 1] = L'\0';
+    CreateDirectoryW(g_panDir, NULL);
+    CreateDirectoryW(targetDir, NULL);
+  }
+  ShellExecuteW(NULL, L"open", targetDir, NULL, NULL, SW_SHOWNORMAL);
+  SendJsonResponse(clientSock, 200, "{\"ok\":true}");
+}
+
 /* =========================================================================
  * Multi-Threaded HTTP Request Worker
  * ========================================================================= */
@@ -1609,7 +1704,47 @@ static DWORD WINAPI HttpClientThread(LPVOID param) {
       SendJsonResponse(s, 500, resp);
     }
   } else if (strcmp(rel, "api/health") == 0) {
-    SendJsonResponse(s, 200, "{\"ok\":true,\"service\":\"pan-launcher-native\",\"canLaunchJava\":true}");
+    SendJsonResponse(s, 200, "{\"ok\":true,\"service\":\"pan-launcher-native\",\"canLaunchJava\":true,\"resourcePacks\":true,\"bedrock\":true}");
+  } else if (strcmp(rel, "api/local/bedrock") == 0 && _stricmp(method, "GET") == 0) {
+    char* bBuf = (char*)malloc(8192);
+    if (bBuf) {
+      pan_mc_bedrock_status_json(bBuf, 8192);
+      SendJsonResponse(s, 200, bBuf);
+      free(bBuf);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/bedrock/launch") == 0 && _stricmp(method, "POST") == 0) {
+    char* bRes = (char*)malloc(8192);
+    if (bRes) {
+      pan_mc_bedrock_launch(bodyPtr, bodyLen, bRes, 8192);
+      SendJsonResponse(s, 200, bRes);
+      free(bRes);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/bedrock/install") == 0 && _stricmp(method, "POST") == 0) {
+    char* bRes = (char*)malloc(4096);
+    if (bRes) {
+      int ok = pan_mc_bedrock_install_start(bRes, 4096);
+      SendJsonResponse(s, ok ? 200 : 500, bRes);
+      free(bRes);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/bedrock/install/status") == 0 && _stricmp(method, "GET") == 0) {
+    char* bRes = (char*)malloc(8192);
+    if (bRes) {
+      pan_mc_bedrock_install_status_json(bRes, 8192);
+      SendJsonResponse(s, 200, bRes);
+      free(bRes);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/bedrock/import-pack") == 0 && _stricmp(method, "POST") == 0) {
+    HandleBedrockImportPack(s, queryStr, bodyPtr, bodyLen);
+  } else if (strcmp(rel, "api/local/bedrock/open-folder") == 0 && _stricmp(method, "POST") == 0) {
+    HandleBedrockOpenFolder(s);
   } else if (strcmp(rel, "api/mc/versions") == 0) {
     HandleMcVersions(s);
   } else if (strcmp(rel, "api/pan/versions") == 0) {

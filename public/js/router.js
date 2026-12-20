@@ -27,7 +27,8 @@
     java: 'view.java',
     accounts: 'view.accounts',
     players: 'view.players',
-    settings: 'view.settings'
+    settings: 'view.settings',
+    bedrock: 'view.bedrock'
   });
 
   // Las sub-secciones comparten la entrada principal correspondiente del sidebar.
@@ -36,6 +37,7 @@
     versions: 'versions',
     mods: 'mods',
     resourcepacks: 'resourcepacks',
+    bedrock: 'bedrock',
     newInstall: 'mods',
     folders: 'mods',
     performance: 'performance',

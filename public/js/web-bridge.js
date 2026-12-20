@@ -97,8 +97,18 @@
         showCoordsHud: false,
         toggleSprint: true
       }
+    },
+    bedrock: {
+      preferredEdition: 'release'
     }
   });
+
+  const DEFAULT_BEDROCK_SERVERS = Object.freeze([
+    { id: 'srv-hive', name: 'The Hive', host: 'geo.hivebedrock.network', port: 19132, featured: true },
+    { id: 'srv-cubecraft', name: 'CubeCraft Games', host: 'play.cubecraft.net', port: 19132, featured: true },
+    { id: 'srv-lifeboat', name: 'Lifeboat Network', host: 'play.lbsg.net', port: 19132, featured: true },
+    { id: 'srv-galaxite', name: 'Galaxite', host: 'play.galaxite.net', port: 19132, featured: true }
+  ]);
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -152,6 +162,7 @@
       skinsLocal: [],
       customMods: [],
       resourcePacks: [],
+      bedrockServers: clone(DEFAULT_BEDROCK_SERVERS),
       skinOverrides: {},
       optionsPresets: {},
       lastInstallResult: null,
@@ -203,6 +214,7 @@
         skinsLocal: Array.isArray(parsed && parsed.skinsLocal) ? parsed.skinsLocal : [],
         customMods: Array.isArray(parsed && parsed.customMods) ? parsed.customMods : [],
         resourcePacks: Array.isArray(parsed && parsed.resourcePacks) ? parsed.resourcePacks : [],
+        bedrockServers: Array.isArray(parsed && parsed.bedrockServers) ? parsed.bedrockServers : clone(DEFAULT_BEDROCK_SERVERS),
         skinOverrides: (parsed && parsed.skinOverrides) || {},
         optionsPresets: (parsed && parsed.optionsPresets) || {},
         optionsPendingApply: Boolean(parsed && parsed.optionsPendingApply)
@@ -728,6 +740,7 @@
           }
           localHostHealthCache = {
             canLaunchJava,
+            supportsBedrock: Boolean(data.bedrock),
             service: data.service || 'local',
             supportsResourcePacks,
             resourcePacksDir,
@@ -741,6 +754,7 @@
     }
     return {
       canLaunchJava: false,
+      supportsBedrock: false,
       service: 'web',
       supportsResourcePacks: true,
       resourcePacksDir: '',
@@ -3094,6 +3108,223 @@
           throw new Error((errJson && errJson.error) || tr('msg.androidPackErr', { code: resp.status }, `No se pudo generar el Pack Android (HTTP ${resp.status}).`));
         }
         return resp.blob();
+      }
+    }),
+    bedrock: Object.freeze({
+      status: async () => {
+        const health = await checkLocalHostHealth();
+        if (health.canLaunchJava && health.supportsBedrock) {
+          return apiFetchJson('/api/local/bedrock');
+        }
+        const isAndroid = Boolean(window.PanAndroidApp || /Android/i.test(navigator.userAgent || ''));
+        if (isAndroid) {
+          return {
+            ok: true,
+            platform: 'android',
+            supportedPlatform: true,
+            installed: true,
+            previewInstalled: false,
+            edition: 'release',
+            version: '',
+            previewVersion: '',
+            canLaunchBedrock: true,
+            canAutoInstall: false,
+            wingetAvailable: false,
+            comMojangExists: false,
+            comMojangDir: '',
+            storeProductId: '9NBLGGH2JHXJ',
+            storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+            webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+          };
+        }
+        return {
+          ok: true,
+          platform: 'web',
+          supportedPlatform: false,
+          installed: false,
+          previewInstalled: false,
+          edition: 'none',
+          version: '',
+          previewVersion: '',
+          canLaunchBedrock: false,
+          canAutoInstall: false,
+          wingetAvailable: false,
+          comMojangExists: false,
+          comMojangDir: '',
+          storeProductId: '9NBLGGH2JHXJ',
+          storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+          webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+        };
+      },
+      launch: async (opts) => {
+        const options = opts || {};
+        const health = await checkLocalHostHealth();
+        if (health.canLaunchJava && health.supportsBedrock) {
+          const resp = await fetch('/api/local/bedrock/launch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              preview: Boolean(options.preview),
+              server: options.server || null
+            })
+          });
+          const data = await resp.json().catch(() => null);
+          if (data && typeof data === 'object') return data;
+          throw new Error(`Error HTTP ${resp.status}`);
+        }
+        const isAndroid = Boolean(window.PanAndroidApp || /Android/i.test(navigator.userAgent || ''));
+        if (isAndroid) {
+          const scheme = options.preview ? 'minecraft-preview://' : 'minecraft://';
+          let uri = scheme;
+          if (options.server && options.server.host) {
+            const sName = String(options.server.name || 'Bedrock Server').replace(/\|/g, '-').trim();
+            const sHost = String(options.server.host).trim();
+            const sPort = Math.max(1, Math.min(65535, Number(options.server.port) || 19132));
+            uri = `${scheme}?addExternalServer=${encodeURIComponent(sName)}|${encodeURIComponent(`${sHost}:${sPort}`)}`;
+          }
+          const link = document.createElement('a');
+          link.href = uri;
+          link.style.display = 'none';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          return { ok: true, installed: true, launched: true, uri, method: 'android_intent' };
+        }
+        return {
+          ok: false,
+          installed: false,
+          webPreview: true,
+          code: 'BEDROCK_NOT_INSTALLED',
+          error: tr('bedrock.statusWebDesc', null, 'Minecraft for Windows no está instalado o no se detecta en el navegador.'),
+          storeProductId: '9NBLGGH2JHXJ',
+          storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+          webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+        };
+      },
+      install: async () => {
+        const health = await checkLocalHostHealth();
+        if (health.canLaunchJava && health.supportsBedrock) {
+          const resp = await fetch('/api/local/bedrock/install', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          });
+          const data = await resp.json().catch(() => null);
+          if (data && typeof data === 'object') return data;
+          throw new Error(`Error HTTP ${resp.status}`);
+        }
+        return {
+          ok: false,
+          started: false,
+          webPreview: true,
+          installing: false,
+          state: 'store_required',
+          message: tr('bedrock.installWebBanner', null, 'Ejecuta Pan-Launcher en Windows para instalar Minecraft for Windows automáticamente o ábrelo en Microsoft Store.'),
+          storeProductId: '9NBLGGH2JHXJ',
+          storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+          webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+        };
+      },
+      installStatus: async () => {
+        const health = await checkLocalHostHealth();
+        if (health.canLaunchJava && health.supportsBedrock) {
+          return apiFetchJson('/api/local/bedrock/install/status');
+        }
+        return {
+          ok: true,
+          installing: false,
+          state: 'idle',
+          progress: 0,
+          message: '',
+          storeUrl: 'ms-windows-store://pdp/?ProductId=9NBLGGH2JHXJ',
+          webStoreUrl: 'https://apps.microsoft.com/detail/9NBLGGH2JHXJ'
+        };
+      },
+      serversList: async () => clone(store.bedrockServers || []),
+      serversAdd: async (input) => {
+        const raw = input || {};
+        const name = String(raw.name || '').trim().replace(/[|\r\n]+/g, ' ').slice(0, 40);
+        const host = String(raw.host || '').trim().replace(/[\s/\\|]+/g, '').slice(0, 120);
+        const port = Number(raw.port || 19132);
+        if (!name || !host || !Number.isInteger(port) || port < 1 || port > 65535) {
+          throw new Error(tr('bedrock.errInvalidServer', null, 'Introduce un nombre, IP o dominio válido y un puerto entre 1 y 65535.'));
+        }
+        const entry = {
+          id: randomId('srv'),
+          name,
+          host,
+          port,
+          featured: false
+        };
+        store.bedrockServers = [entry, ...(store.bedrockServers || [])];
+        saveStore();
+        return clone(store.bedrockServers);
+      },
+      serversRemove: async (id) => {
+        const target = String(id || '');
+        store.bedrockServers = (store.bedrockServers || []).filter((item) => item && item.id !== target);
+        saveStore();
+        return clone(store.bedrockServers);
+      },
+      importPackFiles: async (fileList) => {
+        const files = Array.from(fileList || []);
+        const health = await checkLocalHostHealth();
+        const allowedExt = /\.(mcpack|mcaddon|mcworld|mctemplate)$/i;
+        if (!health.canLaunchJava || !health.supportsBedrock) {
+          return {
+            ok: false,
+            imported: 0,
+            errors: [tr('bedrock.errWebDesktopOnly', null, 'Esta acción requiere ejecutar Pan-Launcher en Windows, macOS o Linux.')]
+          };
+        }
+        let imported = 0;
+        const errors = [];
+        for (const file of files) {
+          const rawName = String((file && file.name) || '');
+          if (!allowedExt.test(rawName)) {
+            errors.push(tr('bedrock.errBadPackExt', { name: rawName || 'file' }, `"${rawName}" debe tener extensión .mcpack, .mcaddon, .mcworld o .mctemplate.`));
+            continue;
+          }
+          if (file.size > 64 * 1024 * 1024) {
+            errors.push(tr('bedrock.errTooLarge', { name: rawName }, `"${rawName}" supera el límite de 64 MB.`));
+            continue;
+          }
+          const buf = await file.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+            errors.push(tr('bedrock.errBadPackHeader', { name: rawName }, `"${rawName}" no es un paquete comprimido válido.`));
+            continue;
+          }
+          const upResp = await fetch(`/api/local/bedrock/import-pack?filename=${encodeURIComponent(rawName)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: buf
+          });
+          const upData = await upResp.json().catch(() => null);
+          if (!upResp.ok || !upData || !upData.ok) {
+            errors.push((upData && upData.error) || `HTTP ${upResp.status}`);
+            continue;
+          }
+          imported += 1;
+        }
+        return { ok: imported > 0 || errors.length === 0, imported, errors };
+      },
+      openFolder: async () => {
+        const health = await checkLocalHostHealth();
+        if (!health.canLaunchJava || !health.supportsBedrock) {
+          return {
+            ok: false,
+            error: tr('bedrock.errWebDesktopOnly', null, 'Esta acción requiere ejecutar Pan-Launcher en Windows, macOS o Linux.')
+          };
+        }
+        const resp = await fetch('/api/local/bedrock/open-folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        const data = await resp.json().catch(() => null);
+        if (data && typeof data === 'object') return data;
+        return { ok: false, error: `Error HTTP ${resp.status}` };
       }
     })
   });

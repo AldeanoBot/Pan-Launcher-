@@ -170,6 +170,17 @@
     }),
     android: Object.freeze({
       exportPack: (payload) => (bridge && bridge.android ? bridge.android.exportPack(payload) : unavailable())
+    }),
+    bedrock: Object.freeze({
+      status: () => (bridge && bridge.bedrock ? bridge.bedrock.status() : unavailable()),
+      launch: (opts) => (bridge && bridge.bedrock ? bridge.bedrock.launch(opts) : unavailable()),
+      install: () => (bridge && bridge.bedrock ? bridge.bedrock.install() : unavailable()),
+      installStatus: () => (bridge && bridge.bedrock ? bridge.bedrock.installStatus() : unavailable()),
+      serversList: () => (bridge && bridge.bedrock ? bridge.bedrock.serversList() : Promise.resolve([])),
+      serversAdd: (server) => (bridge && bridge.bedrock ? bridge.bedrock.serversAdd(server) : unavailable()),
+      serversRemove: (id) => (bridge && bridge.bedrock ? bridge.bedrock.serversRemove(id) : unavailable()),
+      importPackFiles: (files) => (bridge && bridge.bedrock ? bridge.bedrock.importPackFiles(files) : unavailable()),
+      openFolder: () => (bridge && bridge.bedrock ? bridge.bedrock.openFolder() : unavailable())
     })
   });
 })();
