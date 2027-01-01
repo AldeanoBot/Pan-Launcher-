@@ -69,7 +69,7 @@
               </div>
             </div>
             <p class="auth-meta"><strong>Backend:</strong> <code>${escapeHtml(auth.storageBackend || 'local')}</code></p>
-            <p class="auth-meta" style="margin-top:6px;"><strong>Redirect URI:</strong> <code>${escapeHtml(auth.redirectUri || 'http://127.0.0.1/callback')}</code></p>
+            <p class="auth-meta auth-meta-spaced"><strong>Redirect URI:</strong> <code>${escapeHtml(auth.redirectUri || 'https://login.live.com/oauth20_desktop.srf')}</code></p>
           </section>
         </div>
 

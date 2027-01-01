@@ -11,14 +11,22 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 public final class PanClientMod implements ClientModInitializer {
     private static KeyBinding menuKeyBinding;
     private static boolean syncedInitialKey = false;
     private static boolean rawKeyWasDown = false;
-    private static int particleThrottleCounter = 0;
+    private static final AtomicInteger PARTICLE_COUNTER = new AtomicInteger(0);
 
     @Override
     public void onInitializeClient() {
+        try {
+            // Keep render thread scheduling deterministic without starving chunk builders
+            Thread.currentThread().setPriority(Math.min(Thread.MAX_PRIORITY, Thread.NORM_PRIORITY + 2));
+        } catch (SecurityException ignored) {
+        }
+
         PanClientConfig.init(FabricLoader.getInstance().getGameDir());
 
         PanClientConfig cfg = PanClientConfig.get();
@@ -145,7 +153,7 @@ public final class PanClientMod implements ClientModInitializer {
         if (densityPercent >= 100) {
             return true;
         }
-        int step = (particleThrottleCounter++ & 0x7FFFFFFF) % 100;
+        int step = (PARTICLE_COUNTER.getAndIncrement() & 0x7FFFFFFF) % 100;
         return step < densityPercent;
     }
 }

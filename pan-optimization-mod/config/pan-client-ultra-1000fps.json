@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "menuKeyCode": 340,
+  "menuKeyName": "key.keyboard.left.shift",
+  "particleCulling": true,
+  "particleDensityPercent": 15,
+  "entityCulling": true,
+  "entityMaxDistance": 48,
+  "distantItemCulling": true,
+  "entityShadowDisable": true,
+  "blockEntityCulling": true,
+  "blockEntityMaxDistance": 36,
+  "fastMath": true,
+  "lightmapThrottle": true,
+  "fastHudBatching": true,
+  "unfocusedFpsCap": 15,
+  "showFpsHud": true,
+  "showFrametimeHud": true,
+  "showCoordsHud": false,
+  "toggleSprint": true
+}

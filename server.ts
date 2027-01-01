@@ -56,6 +56,11 @@ import {
   INITIAL_PROFILES,
   PRESET_VIDEO_MAP,
 } from './src/data/catalog';
+import {
+  pollMsDeviceCodeOnce,
+  refreshMsAccountSession,
+  startMsDeviceCodeFlow,
+} from './src/utils/msAuth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -733,6 +738,11 @@ async function startServer() {
     '9s6osm5g': { projectId: '9s6osm5g', name: 'Cloth Config' },
     architectury: { projectId: 'lhGA9TYQ', name: 'Architectury API' },
     lhGA9TYQ: { projectId: 'lhGA9TYQ', name: 'Architectury API' },
+    sk9rgfiA: { projectId: 'sk9rgfiA', name: 'Embeddium' },
+    embeddium: { projectId: 'sk9rgfiA', name: 'Embeddium' },
+    '4ZqxOvjD': { projectId: '4ZqxOvjD', name: 'Rubidium' },
+    oY2B1pjg: { projectId: 'oY2B1pjg', name: 'Embeddium Extra' },
+    S1tndFDa: { projectId: 'S1tndFDa', name: "TexTrue's Embeddium Options" },
   };
 
   interface ModrinthFileEntry {
@@ -839,17 +849,35 @@ async function startServer() {
             preferred = (await resp.json()) as ModrinthApiVersion;
           }
         } else {
-          const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(canonKey)}/version?game_versions=${encodeURIComponent(
-            JSON.stringify([mcVersion])
-          )}&loaders=${encodeURIComponent(JSON.stringify([loaderSlug]))}`;
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 4500);
-          const resp = await fetch(url, { ...fetchOpts, signal: controller.signal });
-          clearTimeout(timer);
-          if (resp.ok) {
-            const versions = (await resp.json()) as ModrinthApiVersion[];
-            if (Array.isArray(versions) && versions.length > 0) {
-              preferred = versions.find((v) => v.version_type === 'release') || versions[0];
+          const candidates: Array<{ project: string; loader: string }> = [
+            { project: canonKey, loader: loaderSlug },
+          ];
+          if (loaderSlug === 'quilt') {
+            candidates.push({ project: canonKey, loader: 'fabric' });
+          } else if (loaderSlug === 'forge' || loaderSlug === 'neoforge') {
+            if (canonKey === 'AANobbMI') {
+              candidates.push({ project: 'sk9rgfiA', loader: loaderSlug });
+              if (loaderSlug === 'forge') candidates.push({ project: '4ZqxOvjD', loader: 'forge' });
+            } else if (canonKey === 'PtjYWJkn') {
+              candidates.push({ project: 'oY2B1pjg', loader: loaderSlug });
+            } else if (canonKey === 'Bh37bMuy') {
+              candidates.push({ project: 'S1tndFDa', loader: loaderSlug });
+            }
+          }
+          for (const cand of candidates) {
+            const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(cand.project)}/version?game_versions=${encodeURIComponent(
+              JSON.stringify([mcVersion])
+            )}&loaders=${encodeURIComponent(JSON.stringify([cand.loader]))}`;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 4500);
+            const resp = await fetch(url, { ...fetchOpts, signal: controller.signal });
+            clearTimeout(timer);
+            if (resp.ok) {
+              const versions = (await resp.json()) as ModrinthApiVersion[];
+              if (Array.isArray(versions) && versions.length > 0) {
+                preferred = versions.find((v) => v.version_type === 'release') || versions[0];
+                break;
+              }
             }
           }
         }
@@ -1016,7 +1044,7 @@ async function startServer() {
       zip.file('pan-jvm-args.txt', jvmArgsText);
       zip.file('config/pan-client.json', generatePanClientJson(body.panClient));
       const panClientJarPath = path.resolve(__dirname, 'public/assets/mods/pan-client.jar');
-      if (loader.toLowerCase() === 'fabric' && modIds.includes('pan-client') && fs.existsSync(panClientJarPath)) {
+      if (['fabric', 'quilt', 'neoforge', 'forge'].includes(loader.toLowerCase()) && modIds.includes('pan-client') && fs.existsSync(panClientJarPath)) {
         try {
           zip.file('mods/pan-client.jar', fs.readFileSync(panClientJarPath));
           addedModFiles.push('pan-client.jar');
@@ -1048,7 +1076,60 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'pan-launcher-api', canLaunchJava: false });
+    res.json({ ok: true, service: 'pan-launcher-api', canLaunchJava: false, msAuth: true });
+  });
+
+  app.post('/api/local/auth/microsoft/device-code', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+      const result = await startMsDeviceCodeFlow(clientId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'No se pudo iniciar el inicio de sesión con Microsoft.',
+      });
+    }
+  });
+
+  app.post('/api/local/auth/microsoft/poll', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const deviceCode = typeof req.body?.deviceCode === 'string' ? req.body.deviceCode : '';
+      const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+      if (!deviceCode.trim()) {
+        res.status(400).json({ ok: false, status: 'error', error: 'Falta deviceCode.' });
+        return;
+      }
+      const result = await pollMsDeviceCodeOnce(deviceCode, clientId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        status: 'error',
+        error: err instanceof Error ? err.message : 'Error comprobando el código de Microsoft.',
+      });
+    }
+  });
+
+  app.post('/api/local/auth/microsoft/refresh', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : '';
+      const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+      if (!refreshToken.trim()) {
+        res.status(400).json({ ok: false, error: 'Falta refreshToken.' });
+        return;
+      }
+      const account = await refreshMsAccountSession(refreshToken, clientId);
+      res.json({ ok: true, account });
+    } catch (err) {
+      res.status(401).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'No se pudo renovar la sesión de Microsoft.',
+      });
+    }
   });
 
   app.get('/api/pan/versions', async (req, res) => {
@@ -1103,6 +1184,228 @@ async function startServer() {
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : `No se pudo consultar el catálogo de ${loader}.`,
+      });
+    }
+  });
+
+  app.get('/api/pan/modrinth/search', async (req, res) => {
+    try {
+      const q = String(req.query.q || '').trim().slice(0, 120);
+      const projectType = String(req.query.projectType || 'mod').toLowerCase() === 'resourcepack'
+        ? 'resourcepack'
+        : 'mod';
+      const mcVersion = String(req.query.mcVersion || '').trim().slice(0, 40);
+      const rawLoader = String(req.query.loader || '').trim().toLowerCase();
+      const indexRaw = String(req.query.index || (q ? 'relevance' : 'downloads')).toLowerCase();
+      const index = ['relevance', 'downloads', 'updated', 'newest', 'follows'].includes(indexRaw)
+        ? indexRaw
+        : 'downloads';
+      const limit = Math.max(1, Math.min(24, Number(req.query.limit) || 12));
+      const offset = Math.max(0, Math.min(240, Number(req.query.offset) || 0));
+
+      const facets: string[][] = [[`project_type:${projectType}`]];
+      if (mcVersion) {
+        facets.push([`versions:${mcVersion}`]);
+      }
+      if (projectType === 'mod' && ['fabric', 'forge', 'neoforge', 'quilt'].includes(rawLoader)) {
+        facets.push([`categories:${rawLoader}`]);
+      }
+
+      const params = new URLSearchParams({
+        limit: String(limit),
+        offset: String(offset),
+        index,
+        facets: JSON.stringify(facets),
+      });
+      if (q) params.set('query', q);
+
+      const mrResp = await fetch(`https://api.modrinth.com/v2/search?${params.toString()}`, {
+        headers: {
+          'User-Agent': 'Pan-Launcher/2.2.0 (https://modrinth.com)',
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!mrResp.ok) {
+        res.status(502).json({ ok: false, error: `Modrinth respondió HTTP ${mrResp.status}.` });
+        return;
+      }
+      const data = await mrResp.json() as {
+        total_hits?: number;
+        hits?: Array<{
+          project_id?: string;
+          slug?: string;
+          title?: string;
+          description?: string;
+          author?: string;
+          icon_url?: string;
+          downloads?: number;
+          categories?: string[];
+          display_categories?: string[];
+          versions?: string[];
+          latest_version?: string;
+          date_modified?: string;
+        }>;
+      };
+      const hits = Array.isArray(data.hits)
+        ? data.hits.map((h) => ({
+            projectId: String(h.project_id || h.slug || ''),
+            slug: String(h.slug || ''),
+            title: String(h.title || h.slug || 'Modrinth Project'),
+            description: String(h.description || ''),
+            author: String(h.author || 'Modrinth'),
+            iconUrl: typeof h.icon_url === 'string' && /^https:\/\//i.test(h.icon_url) ? h.icon_url : '',
+            downloads: Number(h.downloads || 0),
+            categories: Array.isArray(h.categories) ? h.categories.slice(0, 6) : [],
+            versions: Array.isArray(h.versions) ? h.versions : [],
+            latestVersion: String(h.latest_version || ''),
+            projectType,
+          }))
+        : [];
+      res.json({
+        ok: true,
+        source: 'modrinth',
+        totalHits: Number(data.total_hits || hits.length),
+        hits,
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'No se pudo conectar con Modrinth.',
+      });
+    }
+  });
+
+  app.get('/api/pan/modrinth/versions/:projectId', async (req, res) => {
+    try {
+      const projectId = String(req.params.projectId || '').trim();
+      if (!/^[A-Za-z0-9_-]{2,64}$/.test(projectId)) {
+        res.status(400).json({ ok: false, error: 'ID de proyecto Modrinth no válido.' });
+        return;
+      }
+      const projectType = String(req.query.projectType || 'mod').toLowerCase() === 'resourcepack'
+        ? 'resourcepack'
+        : 'mod';
+      const mcVersion = String(req.query.mcVersion || '').trim();
+      const rawLoader = String(req.query.loader || '').trim().toLowerCase();
+
+      const queryVersions = async (useVersion: boolean, useLoader: boolean) => {
+        const params = new URLSearchParams();
+        if (useVersion && mcVersion) params.set('game_versions', JSON.stringify([mcVersion]));
+        if (projectType === 'mod' && useLoader && ['fabric', 'forge', 'neoforge', 'quilt'].includes(rawLoader)) {
+          params.set('loaders', JSON.stringify([rawLoader]));
+        }
+        const qs = params.toString();
+        const url = `https://api.modrinth.com/v2/project/${encodeURIComponent(projectId)}/version${qs ? `?${qs}` : ''}`;
+        const r = await fetch(url, {
+          headers: {
+            'User-Agent': 'Pan-Launcher/2.2.0',
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!r.ok) return [];
+        const arr = await r.json();
+        return Array.isArray(arr) ? arr : [];
+      };
+
+      let list = await queryVersions(Boolean(mcVersion), Boolean(rawLoader));
+      let fallbackReason = '';
+      if (!list.length && mcVersion && rawLoader && projectType === 'mod') {
+        list = await queryVersions(false, true);
+        if (list.length) fallbackReason = `No hubo build exacta para ${mcVersion}; usando última versión de ${rawLoader}.`;
+      }
+      if (!list.length && mcVersion) {
+        list = await queryVersions(false, false);
+        if (list.length) fallbackReason = `No hubo build exacta para ${mcVersion}; usando última versión disponible.`;
+      }
+      if (!list.length) {
+        res.status(404).json({ ok: false, error: 'Este proyecto no tiene archivos descargables en Modrinth.' });
+        return;
+      }
+
+      const preferredExt = projectType === 'resourcepack' ? '.zip' : '.jar';
+      const ordered = [
+        ...list.filter((v) => v && v.version_type === 'release'),
+        ...list.filter((v) => v && v.version_type !== 'release'),
+      ];
+      let chosenVersion: Record<string, unknown> | null = null;
+      let chosenFile: { url?: string; filename?: string; size?: number; primary?: boolean; hashes?: { sha1?: string } } | null = null;
+
+      for (const ver of ordered) {
+        const files = Array.isArray(ver?.files) ? ver.files : [];
+        const match = files.find((f: { filename?: string; primary?: boolean }) => f?.primary && String(f.filename || '').toLowerCase().endsWith(preferredExt))
+          || files.find((f: { filename?: string }) => String(f?.filename || '').toLowerCase().endsWith(preferredExt))
+          || files.find((f: { primary?: boolean }) => Boolean(f?.primary))
+          || files[0];
+        if (match && typeof match.url === 'string' && typeof match.filename === 'string') {
+          chosenVersion = ver;
+          chosenFile = match;
+          break;
+        }
+      }
+
+      if (!chosenVersion || !chosenFile || !chosenFile.url || !chosenFile.filename) {
+        res.status(404).json({ ok: false, error: 'No se encontró ningún archivo .jar o .zip descargable.' });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        projectId,
+        versionId: String(chosenVersion.id || ''),
+        versionNumber: String(chosenVersion.version_number || ''),
+        gameVersions: Array.isArray(chosenVersion.game_versions) ? chosenVersion.game_versions : [],
+        loaders: Array.isArray(chosenVersion.loaders) ? chosenVersion.loaders : [],
+        filename: String(chosenFile.filename).replace(/[\\/]/g, ''),
+        url: chosenFile.url,
+        size: Number(chosenFile.size || 0),
+        sha1: String(chosenFile.hashes?.sha1 || ''),
+        fallbackReason,
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Error consultando archivos en Modrinth.',
+      });
+    }
+  });
+
+  app.post('/api/pan/modrinth/download', async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+      let parsed: URL;
+      try {
+        parsed = new URL(rawUrl);
+      } catch {
+        res.status(400).json({ ok: false, error: 'URL de descarga no válida.' });
+        return;
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (parsed.protocol !== 'https:' || (host !== 'cdn.modrinth.com' && !host.endsWith('.modrinth.com'))) {
+        res.status(403).json({ ok: false, error: 'Solo se permiten descargas desde cdn.modrinth.com.' });
+        return;
+      }
+      const dlResp = await fetch(parsed.toString(), {
+        headers: { 'User-Agent': 'Pan-Launcher/2.2.0' },
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!dlResp.ok) {
+        res.status(502).json({ ok: false, error: `Modrinth CDN respondió HTTP ${dlResp.status}.` });
+        return;
+      }
+      const arr = await dlResp.arrayBuffer();
+      if (arr.byteLength > 64 * 1024 * 1024) {
+        res.status(413).json({ ok: false, error: 'El archivo supera el límite de 64 MB.' });
+        return;
+      }
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(Buffer.from(arr));
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'No se pudo descargar el archivo desde Modrinth.',
       });
     }
   });
@@ -1328,7 +1631,7 @@ async function startServer() {
     if (jvmArgs) {
       zip.file('overrides/pan-launcher-jvm-args.txt', jvmArgs);
     }
-    if (lowLoader === 'fabric' && modIds.includes('pan-client')) {
+    if (['fabric', 'quilt', 'neoforge', 'forge'].includes(lowLoader) && modIds.includes('pan-client')) {
       zip.file('overrides/config/pan-client.json', generatePanClientJson(req.body?.panClient));
       const panClientJarPath = path.resolve(__dirname, 'public/assets/mods/pan-client.jar');
       if (fs.existsSync(panClientJarPath)) {

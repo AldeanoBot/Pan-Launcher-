@@ -1,0 +1,55 @@
+{
+  "name": "Pan Client Ultra Optimization +1000 FPS Stack",
+  "version": "2.0.0",
+  "supportedLoaders": ["Fabric", "Quilt", "NeoForge", "Forge", "Vanilla+"],
+  "supportedMinecraftVersions": "*",
+  "targetFps": 1000,
+  "preserveRenderDistance": true,
+  "recommendedRenderDistance": 12,
+  "jvmFlags": {
+    "java21_24": [
+      "-XX:+UseZGC",
+      "-XX:+ZGenerational",
+      "-XX:+ExplicitGCInvokesConcurrent",
+      "-XX:+PerfDisableSharedMem",
+      "-Djdk.nio.maxCachedBufferSize=262144",
+      "-Dorg.lwjgl.util.NoChecks=true",
+      "-Djoml.fastmath=true"
+    ],
+    "java25Plus": [
+      "-XX:+UseZGC",
+      "-XX:+ExplicitGCInvokesConcurrent",
+      "-XX:+PerfDisableSharedMem",
+      "-Djdk.nio.maxCachedBufferSize=262144"
+    ],
+    "java8_17": [
+      "-XX:+UseG1GC",
+      "-XX:+UnlockExperimentalVMOptions",
+      "-XX:G1NewSizePercent=20",
+      "-XX:G1ReservePercent=20",
+      "-XX:MaxGCPauseMillis=25",
+      "-XX:G1HeapRegionSize=32M",
+      "-XX:+AlwaysPreTouch",
+      "-XX:+UseStringDeduplication"
+    ]
+  },
+  "modrinthStack": [
+    { "id": "sodium", "projectId": "AANobbMI", "role": "Modern multi-draw OpenGL engine" },
+    { "id": "sodium-extra", "projectId": "PtjYWJkn", "role": "Animation & weather culling" },
+    { "id": "reeses-sodium-options", "projectId": "Bh37bMuy", "role": "Fast video menu" },
+    { "id": "lithium", "projectId": "gvQqBUqZ", "role": "Tick, AI & physics optimization" },
+    { "id": "immediatelyfast", "projectId": "5ZwdcRci", "role": "GPU HUD/font/entity batching" },
+    { "id": "ferritecore", "projectId": "uXXizFIs", "role": "-45% RAM blockstate footprint" },
+    { "id": "entityculling", "projectId": "NNAgCjsB", "role": "Async raytraced entity culling" },
+    { "id": "modernfix", "projectId": "nmDcB62a", "role": "Fast startup & low GC stalls" },
+    { "id": "moreculling", "projectId": "51shyZVL", "role": "Leaf & hidden face culling" },
+    { "id": "krypton", "projectId": "fQEb0iXm", "role": "Native Netty packet acceleration" },
+    { "id": "badoptimizations", "projectId": "g96Z4WVZ", "role": "Zero redundant sky/light recalculation" },
+    { "id": "noisium", "projectId": "hasdd01q", "role": "Faster chunk generation math" },
+    { "id": "threadtweak", "projectId": "vSEH1ERy", "role": "CPU thread scheduling balance" },
+    { "id": "dynamic-fps", "projectId": "LQ3K71Q1", "role": "Background GPU/CPU throttle" },
+    { "id": "scalablelux", "projectId": "UMxybHE8", "role": "Multithreaded light engine" },
+    { "id": "c2me", "projectId": "VSNURh3q", "role": "Concurrent chunk loading" },
+    { "id": "nvidium", "projectId": "SfMw2IZN", "role": "NVIDIA mesh-shader chunk engine" }
+  ]
+}

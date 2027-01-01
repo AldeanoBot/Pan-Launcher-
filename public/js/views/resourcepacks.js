@@ -127,6 +127,159 @@
       </article>`;
   }
 
+  function formatDownloads(num) {
+    const n = Number(num) || 0;
+    if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+    if (n >= 1000) return `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}K`;
+    return String(n);
+  }
+
+  function renderModrinthPackResults(mr, installedNames) {
+    if (mr.loading) {
+      return `<div class="modrinth-state"><p>${escapeHtml(t('modrinth.loading', null, 'Conectando con Modrinth en vivo...'))}</p></div>`;
+    }
+    if (mr.error) {
+      return `
+        <div class="catalog-warning modrinth-error" role="alert">
+          <strong>${escapeHtml(t('modrinth.errorTitle', null, 'No se pudo consultar Modrinth'))}</strong>
+          <span>${escapeHtml(mr.error)}</span>
+        </div>`;
+    }
+    const hits = Array.isArray(mr.hits) ? mr.hits : [];
+    if (!hits.length) {
+      return `<div class="modrinth-state"><p class="muted">${escapeHtml(t('modrinth.empty', null, 'No hay resultados en Modrinth para esta búsqueda. Prueba otro término o desactiva el filtro de versión.'))}</p></div>`;
+    }
+    return `
+      <div class="modrinth-grid">
+        ${hits.map((item) => {
+          const isInstalling = mr.installingId === item.projectId;
+          const lowerTitle = String(item.title || '').toLowerCase();
+          const lowerSlug = String(item.slug || '').toLowerCase();
+          const isInstalled = Array.from(installedNames || []).some((n) => n && (n.includes(lowerSlug) || (lowerTitle && n.includes(lowerTitle))));
+          const btnLabel = isInstalling
+            ? t('modrinth.installingBtn', null, 'Instalando...')
+            : isInstalled
+              ? t('modrinth.reinstallBtn', null, 'Reinstalar')
+              : t('modrinth.installZipBtn', null, 'Instalar .zip');
+          return `
+            <article class="modrinth-card" data-project-id="${escapeHtml(item.projectId)}">
+              <div class="modrinth-card-head">
+                ${item.iconUrl
+                  ? `<img class="modrinth-icon" src="${escapeHtml(item.iconUrl)}" alt="" loading="lazy">`
+                  : `<div class="modrinth-icon-fallback" aria-hidden="true"><span data-icon="pack"></span></div>`}
+                <div class="modrinth-card-title-wrap">
+                  <strong class="modrinth-card-title">${escapeHtml(item.title)}</strong>
+                  <div class="modrinth-card-meta tabular">
+                    <span>${escapeHtml(item.author || 'Modrinth')}</span>
+                    <span>·</span>
+                    <span>${escapeHtml(formatDownloads(item.downloads))} ↓</span>
+                  </div>
+                </div>
+              </div>
+              <p class="modrinth-card-desc">${escapeHtml(item.description || '')}</p>
+              <div class="modrinth-card-foot">
+                <div class="modrinth-cats">
+                  ${(Array.isArray(item.categories) ? item.categories.slice(0, 3) : []).map((cat) => `<span class="badge badge-neutral">${escapeHtml(cat)}</span>`).join('')}
+                </div>
+                <button type="button"
+                        class="btn btn-xs ${isInstalled ? '' : 'btn-primary'}"
+                        data-action="modrinth-install"
+                        data-kind="resourcepack"
+                        data-project-id="${escapeHtml(item.projectId)}"
+                        data-title="${escapeHtml(item.title)}"
+                        ${isInstalling || Boolean(mr.installingId) ? 'disabled' : ''}>
+                  <span data-icon="${isInstalled ? 'check' : 'download'}"></span> ${escapeHtml(btnLabel)}
+                </button>
+              </div>
+            </article>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function renderModrinthPackExplorer(state, mcVersion) {
+    const mr = (state.modrinth && state.modrinth.resourcepack) || {
+      query: '',
+      matchTarget: true,
+      loading: false,
+      error: '',
+      hits: [],
+      loadedOnce: false,
+      installingId: ''
+    };
+    const packs = (state.resourcePacks && Array.isArray(state.resourcePacks.items)) ? state.resourcePacks.items : [];
+    const installedNames = new Set(packs.map((p) => String((p && (p.name || p.filename)) || '').toLowerCase()));
+    const targetBadge = mr.matchTarget
+      ? `MC ${mcVersion}`
+      : t('modrinth.allVersions', null, 'Todas las versiones');
+    const quickTags = ['pvp', 'faithful', 'fresh animations', '16x', 'vanilla tweaks', 'fps'];
+
+    return `
+      <section class="panel modrinth-panel" id="rpacks-modrinth">
+        <div class="panel-head">
+          <div>
+            <h3>${escapeHtml(t('modrinth.packsTitle', null, 'Explorar Resource Packs en Modrinth (En vivo)'))}</h3>
+            <p>${escapeHtml(t('modrinth.packsSub', null, 'Busca texturas y packs de sonido reales en Modrinth e instálalos en .zip con un clic.'))}</p>
+          </div>
+          <div class="header-actions">
+            <button type="button"
+                    class="btn btn-xs ${mr.matchTarget ? 'btn-primary' : ''}"
+                    data-action="modrinth-toggle-filter"
+                    data-kind="resourcepack"
+                    aria-pressed="${mr.matchTarget}">
+              <span data-icon="cube"></span> ${escapeHtml(targetBadge)}
+            </button>
+            <button type="button"
+                    class="btn btn-xs"
+                    data-action="modrinth-search"
+                    data-kind="resourcepack"
+                    ${mr.loading ? 'disabled' : ''}>
+              <span data-icon="refresh"></span> ${escapeHtml(t('modrinth.refreshBtn', null, 'Actualizar'))}
+            </button>
+          </div>
+        </div>
+
+        <div class="modrinth-toolbar">
+          <div class="search-box modrinth-search-box">
+            <span data-icon="search"></span>
+            <input type="text"
+                   id="rpacks-modrinth-query"
+                   value="${escapeHtml(mr.query || '')}"
+                   placeholder="${escapeHtml(t('modrinth.packsPlaceholder', null, 'Buscar resource packs en Modrinth (ej. pvp, faithful, 16x, clear water)...'))}"
+                   aria-label="${escapeHtml(t('modrinth.packsPlaceholder', null, 'Buscar resource packs en Modrinth'))}">
+          </div>
+          <button type="button"
+                  class="btn btn-primary btn-sm"
+                  data-action="modrinth-search"
+                  data-kind="resourcepack"
+                  ${mr.loading ? 'disabled' : ''}>
+            ${escapeHtml(mr.loading ? t('modrinth.searchingBtn', null, 'Buscando...') : t('modrinth.searchBtn', null, 'Buscar'))}
+          </button>
+        </div>
+
+        <div class="modrinth-tags" role="group" aria-label="${escapeHtml(t('modrinth.quickTagsAria', null, 'Búsquedas rápidas'))}">
+          ${quickTags.map((tag) => `
+            <button type="button"
+                    class="btn btn-xs modrinth-tag-btn${String(mr.query || '').toLowerCase() === tag ? ' btn-primary' : ''}"
+                    data-action="modrinth-tag"
+                    data-kind="resourcepack"
+                    data-tag="${escapeHtml(tag)}">
+              ${escapeHtml(tag)}
+            </button>`).join('')}
+        </div>
+
+        <div id="rpacks-modrinth-results">
+          ${renderModrinthPackResults(mr, installedNames)}
+        </div>
+      </section>`;
+  }
+
+  Nexus.views.rpacksModrinthResults = function (state) {
+    const mr = (state && state.modrinth && state.modrinth.resourcepack) || { hits: [], loading: false, error: '', installingId: '' };
+    const packs = (state && state.resourcePacks && Array.isArray(state.resourcePacks.items)) ? state.resourcePacks.items : [];
+    const installedNames = new Set(packs.map((p) => String((p && (p.name || p.filename)) || '').toLowerCase()));
+    return renderModrinthPackResults(mr, installedNames);
+  };
+
   Nexus.views.resourcepacks = function (state) {
     const mcVersion = resolveTargetMcVersion(state);
     const inspector = Nexus.resourcePackInspector || null;
@@ -247,6 +400,8 @@
                   </button>`}
            </div>`
         )}
+
+        ${renderModrinthPackExplorer(state, mcVersion)}
 
         <section id="rpacks-dropzone" class="panel mods-dropzone rpacks-dropzone${rpState.uploading ? ' is-uploading' : ''}" tabindex="0" aria-label="${escapeHtml(t('rpack.dropAria', null, 'Zona para arrastrar resource packs .zip'))}">
           <input id="rpacks-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden>

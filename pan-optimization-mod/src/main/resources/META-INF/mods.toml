@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="panclient"
+version="${version}"
+displayName="Pan Client Ultra FPS"
+description='''High-FPS universal optimization mod for Pan-Launcher across all Minecraft versions.'''
+
+[[dependencies.panclient]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.8,)"
+ordering="NONE"
+side="CLIENT"

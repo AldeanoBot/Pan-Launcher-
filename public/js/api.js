@@ -104,6 +104,12 @@
     }),
     auth: Object.freeze({
       status: () => (bridge ? bridge.auth.status() : unavailable()),
+      startDeviceCode: () => (bridge && bridge.auth && typeof bridge.auth.startDeviceCode === 'function'
+        ? bridge.auth.startDeviceCode()
+        : unavailable()),
+      pollDeviceCode: (deviceCode) => (bridge && bridge.auth && typeof bridge.auth.pollDeviceCode === 'function'
+        ? bridge.auth.pollDeviceCode(deviceCode)
+        : unavailable()),
       signIn: () => (bridge ? bridge.auth.signIn() : unavailable()),
       restore: () => (bridge ? bridge.auth.restore() : unavailable()),
       signOut: () => (bridge ? bridge.auth.signOut() : unavailable())
@@ -143,6 +149,12 @@
     }),
     performance: Object.freeze({
       evaluate: (payload) => (bridge && bridge.performance ? bridge.performance.evaluate(payload) : unavailable()),
+      markOptionsPendingApply: (pending) => (bridge && bridge.performance && typeof bridge.performance.markOptionsPendingApply === 'function'
+        ? bridge.performance.markOptionsPendingApply(pending)
+        : { pending: Boolean(pending) }),
+      isOptionsPendingApply: () => (bridge && bridge.performance && typeof bridge.performance.isOptionsPendingApply === 'function'
+        ? bridge.performance.isOptionsPendingApply()
+        : false),
       exportMrpack: (payload) => (bridge && bridge.performance ? bridge.performance.exportMrpack(payload) : unavailable())
     }),
     mods: Object.freeze({
@@ -156,6 +168,15 @@
       openFolder: () => (bridge && bridge.mods ? bridge.mods.openFolder() : unavailable())
     }),
     resourcePacks: Object.freeze({
+      folderStatus: () => (bridge && bridge.resourcePacks && typeof bridge.resourcePacks.folderStatus === 'function'
+        ? bridge.resourcePacks.folderStatus()
+        : Promise.resolve({ supported: false, linked: false, granted: false, folderName: '' })),
+      linkFolder: () => (bridge && bridge.resourcePacks && typeof bridge.resourcePacks.linkFolder === 'function'
+        ? bridge.resourcePacks.linkFolder()
+        : unavailable()),
+      unlinkFolder: () => (bridge && bridge.resourcePacks && typeof bridge.resourcePacks.unlinkFolder === 'function'
+        ? bridge.resourcePacks.unlinkFolder()
+        : Promise.resolve({ ok: true })),
       list: () => (bridge && bridge.resourcePacks ? bridge.resourcePacks.list() : Promise.resolve([])),
       addFiles: (files) => (bridge && bridge.resourcePacks ? bridge.resourcePacks.addFiles(files) : unavailable()),
       toggle: (id, enabled) => (bridge && bridge.resourcePacks ? bridge.resourcePacks.toggle(id, enabled) : unavailable()),
@@ -166,7 +187,12 @@
       disableIncompatible: (mcVersion) => (bridge && bridge.resourcePacks
         ? bridge.resourcePacks.disableIncompatible(mcVersion)
         : unavailable()),
-      openFolder: () => (bridge && bridge.resourcePacks ? bridge.resourcePacks.openFolder() : unavailable())
+      openFolder: (target) => (bridge && bridge.resourcePacks ? bridge.resourcePacks.openFolder(target) : unavailable())
+    }),
+    modrinth: Object.freeze({
+      search: (opts) => (bridge && bridge.modrinth ? bridge.modrinth.search(opts) : unavailable()),
+      resolveVersion: (projectId, opts) => (bridge && bridge.modrinth ? bridge.modrinth.resolveVersion(projectId, opts) : unavailable()),
+      downloadBytes: (url) => (bridge && bridge.modrinth ? bridge.modrinth.downloadBytes(url) : unavailable())
     }),
     android: Object.freeze({
       exportPack: (payload) => (bridge && bridge.android ? bridge.android.exportPack(payload) : unavailable())

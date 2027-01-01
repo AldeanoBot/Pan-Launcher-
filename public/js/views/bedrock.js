@@ -33,9 +33,7 @@
           ${isBusy ? `<span class="tabular">${pct}%</span>` : ''}
         </div>
         ${isBusy ? `
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill" style="width:${pct}%"></div>
-          </div>` : ''}
+          <progress class="progress-track bedrock-progress" max="100" value="${pct}"></progress>` : ''}
         ${isStore ? `
           <div class="bedrock-install-actions">
             <a class="btn btn-xs btn-primary"
@@ -147,6 +145,8 @@
     const activePlayLabel = bedrock.launching
       ? t('bedrock.launchingBtn', null, 'ABRIENDO...')
       : t('bedrock.playBtn', null, 'JUGAR BEDROCK');
+    const hostStatus = (state && state.hostStatus) || {};
+    const isLegacyHost = Boolean(hostStatus.canLaunchJava && !hostStatus.supportsBedrock);
 
     return `
       <div class="page">
@@ -154,6 +154,19 @@
           t('bedrock.title', null, 'Minecraft Bedrock'),
           t('bedrock.subtitle', null, 'Compatible con Minecraft for Windows oficial, detección automática, instalación desde Microsoft Store, servidores externos y packs .mcpack / .mcworld.')
         )}
+
+        ${isLegacyHost ? `
+          <div class="catalog-warning mods-compat-banner bedrock-legacy-banner" role="alert">
+            <div class="mods-compat-banner-text">
+              <strong>${escapeHtml(t('bedrock.legacyHostTitle', null, 'Tu .exe / host local de escritorio es de una versión anterior sin soporte Bedrock'))}</strong>
+              <span>${escapeHtml(t('bedrock.legacyHostSub', null, 'Descarga e instala el paquete actualizado Pan-Launcher-Windows.zip (Instalar-Guiado.cmd) para detectar, instalar y abrir Minecraft for Windows desde el lanzador.'))}</span>
+            </div>
+            <a class="btn btn-sm btn-primary"
+               href="/api/pc/download-app?os=windows&format=zip"
+               download="Pan-Launcher-Windows.zip">
+              <span data-icon="download"></span> ${escapeHtml(t('bedrock.legacyHostBtn', null, 'Actualizar Windows (.zip)'))}
+            </a>
+          </div>` : ''}
 
         <section class="panel bedrock-hero-panel">
           <div class="bedrock-hero-main">

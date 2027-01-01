@@ -287,8 +287,10 @@ test('public/js/resourcepack-inspector.js normalizes nested zips, detects shader
   );
 });
 
-test('public/js/views/versions.js avoids inline style attributes', () => {
-  const body = fs.readFileSync(path.resolve(process.cwd(), 'public/js/views/versions.js'), 'utf8');
-  assert.doesNotMatch(body, /\sstyle\s*=\s*["']/, 'Views should use CSS classes instead of inline style attributes');
+test('public/js/views/versions.js and mods.js avoid inline style attributes', () => {
+  for (const rel of ['public/js/views/versions.js', 'public/js/views/mods.js']) {
+    const body = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    assert.doesNotMatch(body, /\sstyle\s*=\s*["']/, `${rel} should use CSS classes instead of inline style attributes`);
+  }
 });
 

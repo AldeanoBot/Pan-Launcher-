@@ -260,33 +260,53 @@ test('high-vision presets preserve comfortable render distance and catalog inclu
   assert.equal(json.fastHudBatching, true);
 });
 
-test('pan-client-mod Java source tree and Mixins manifest are present and valid', () => {
+test('pan-client-mod Java source tree, universal metadata, and /pan-optimization-mod folder are valid', () => {
   const modRoot = path.resolve(process.cwd(), 'pan-client-mod');
   const expectedFiles = [
     'build.gradle',
     'gradle.properties',
     'settings.gradle',
     'src/main/resources/fabric.mod.json',
+    'src/main/resources/quilt.mod.json',
+    'src/main/resources/META-INF/mods.toml',
+    'src/main/resources/META-INF/neoforge.mods.toml',
     'src/main/resources/pan-client.mixins.json',
     'src/main/java/com/panlauncher/client/PanClientMod.java',
     'src/main/java/com/panlauncher/client/PanClientConfig.java',
     'src/main/java/com/panlauncher/client/PanHudRenderer.java',
+    'src/main/java/com/panlauncher/client/util/FastMathLut.java',
     'src/main/java/com/panlauncher/client/gui/PanClientScreen.java',
     'src/main/java/com/panlauncher/client/mixin/ParticleManagerMixin.java',
     'src/main/java/com/panlauncher/client/mixin/EntityRenderDispatcherMixin.java',
     'src/main/java/com/panlauncher/client/mixin/BlockEntityRenderDispatcherMixin.java',
     'src/main/java/com/panlauncher/client/mixin/InactivityFpsLimiterMixin.java',
+    'src/main/java/com/panlauncher/client/mixin/FastMathMixin.java',
+    'src/main/java/com/panlauncher/client/mixin/WorldRendererOptMixin.java',
+    'agent/PanUniversalAgent.java',
   ];
   for (const rel of expectedFiles) {
     assert.ok(fs.existsSync(path.join(modRoot, rel)), `Missing pan-client-mod file ${rel}`);
   }
   const fmod = JSON.parse(fs.readFileSync(path.join(modRoot, 'src/main/resources/fabric.mod.json'), 'utf8'));
   assert.equal(fmod.id, 'panclient');
-  assert.equal(fmod.depends.minecraft, '~1.21.4');
+  assert.equal(fmod.depends.minecraft, '*');
   assert.equal(fmod.depends.java, '>=21');
   const mixins = JSON.parse(fs.readFileSync(path.join(modRoot, 'src/main/resources/pan-client.mixins.json'), 'utf8'));
   assert.equal(mixins.injectors.defaultRequire, 0);
-  assert.equal(mixins.client.length, 4);
+  assert.equal(mixins.client.length, 6);
+
+  const optFolder = path.resolve(process.cwd(), 'pan-optimization-mod');
+  for (const rel of [
+    'README.md',
+    'build.gradle',
+    'gradle.properties',
+    'pan-1000fps-stack.json',
+    'config/pan-client-ultra-1000fps.json',
+    'universal-agent/PanUniversalAgent.java',
+    'src/main/resources/fabric.mod.json',
+  ]) {
+    assert.ok(fs.existsSync(path.join(optFolder, rel)), `Missing pan-optimization-mod file ${rel}`);
+  }
 
   const gradleWrapperFiles = [
     'gradlew',
@@ -314,5 +334,28 @@ test('pan-client-mod Java source tree and Mixins manifest are present and valid'
   assert.match(wf, /\.\/gradlew clean build --no-daemon/);
   assert.match(wf, /sources\|dev\|javadoc/);
   assert.match(wf, /name:\s*pan-client-jar/);
+
+  const modReadme = fs.readFileSync(path.join(modRoot, 'README.md'), 'utf8');
+  assert.match(modReadme, /public\/assets\/mods\/pan-client\.jar/);
+});
+
+test('Sodium supports Fabric, Quilt, NeoForge, and Forge (via Embeddium fallback) and is built-in by default', () => {
+  const sodiumCatalog = INITIAL_MODS.find((m) => m.id === 'sodium');
+  assert.ok(sodiumCatalog, 'Sodium missing from INITIAL_MODS');
+  assert.equal(sodiumCatalog.enabled, true);
+  assert.deepEqual(sodiumCatalog.loaders, ['Fabric', 'Quilt', 'NeoForge', 'Forge']);
+
+  const packagerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/utils/pcPackager.ts'), 'utf8');
+  assert.match(packagerSrc, /sk9rgfiA/);
+  assert.match(packagerSrc, /oY2B1pjg/);
+  assert.match(packagerSrc, /S1tndFDa/);
+
+  const nativeSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/native/pan_mc.c'), 'utf8');
+  assert.match(nativeSrc, /sk9rgfiA/);
+  assert.match(nativeSrc, /strcmp\(modrinth_loader, "quilt"\) == 0/);
+
+  const perfEngineCode = fs.readFileSync(path.resolve(process.cwd(), 'public/js/perf-engine.js'), 'utf8');
+  assert.match(perfEngineCode, /builtInDefault:\s*defaultSet\.has\(m\.id\)/);
+  assert.match(perfEngineCode, /\['Fabric', 'NeoForge', 'Forge', 'Quilt'\]/);
 });
 

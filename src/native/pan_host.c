@@ -1053,7 +1053,9 @@ static void ServeStaticRoute(SOCKET clientSock, const char* relPath) {
   }
 
   const char* mime = GetMimeType(fullPath);
-  int noStore = StrEndsWithCI(decoded, ".html") || decoded[0] == '\0' || !exists;
+  int noStore = StrEndsWithCI(decoded, ".html") || StrEndsWithCI(decoded, ".js") ||
+                StrEndsWithCI(decoded, ".css") || StrEndsWithCI(decoded, ".json") ||
+                decoded[0] == '\0' || !exists;
   ServeFileW(clientSock, fullPath, mime, noStore, NULL);
 }
 
@@ -1704,7 +1706,34 @@ static DWORD WINAPI HttpClientThread(LPVOID param) {
       SendJsonResponse(s, 500, resp);
     }
   } else if (strcmp(rel, "api/health") == 0) {
-    SendJsonResponse(s, 200, "{\"ok\":true,\"service\":\"pan-launcher-native\",\"canLaunchJava\":true,\"resourcePacks\":true,\"bedrock\":true}");
+    SendJsonResponse(s, 200, "{\"ok\":true,\"service\":\"pan-launcher-native\",\"canLaunchJava\":true,\"resourcePacks\":true,\"bedrock\":true,\"msAuth\":true}");
+  } else if (strcmp(rel, "api/local/auth/microsoft/device-code") == 0 && _stricmp(method, "POST") == 0) {
+    char* mRes = (char*)malloc(8192);
+    if (mRes) {
+      int ok = pan_mc_ms_device_code(bodyPtr, bodyLen, mRes, 8192);
+      SendJsonResponse(s, ok ? 200 : 400, mRes);
+      free(mRes);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/auth/microsoft/poll") == 0 && _stricmp(method, "POST") == 0) {
+    char* mRes = (char*)malloc(16384);
+    if (mRes) {
+      int code = pan_mc_ms_poll(bodyPtr, bodyLen, mRes, 16384);
+      SendJsonResponse(s, code == 200 ? 200 : 400, mRes);
+      free(mRes);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"status\":\"error\",\"error\":\"Sin memoria\"}");
+    }
+  } else if (strcmp(rel, "api/local/auth/microsoft/refresh") == 0 && _stricmp(method, "POST") == 0) {
+    char* mRes = (char*)malloc(16384);
+    if (mRes) {
+      int ok = pan_mc_ms_refresh(bodyPtr, bodyLen, mRes, 16384);
+      SendJsonResponse(s, ok ? 200 : 401, mRes);
+      free(mRes);
+    } else {
+      SendJsonResponse(s, 500, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    }
   } else if (strcmp(rel, "api/local/bedrock") == 0 && _stricmp(method, "GET") == 0) {
     char* bBuf = (char*)malloc(8192);
     if (bBuf) {

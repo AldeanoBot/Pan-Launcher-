@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+Premain-Class: com.panlauncher.agent.PanUniversalAgent
+Agent-Class: com.panlauncher.agent.PanUniversalAgent
+Can-Redefine-Classes: false
+Can-Retransform-Classes: false
+Specification-Title: Pan Client Universal FPS Agent
+Specification-Version: 2.0.0
+Implementation-Title: PanUniversalAgent
+Implementation-Version: 2.0.0

@@ -2509,6 +2509,10 @@ static const char* canonical_modrinth_id(const char* key) {
   if (strcmp(key, "cloth-config") == 0 || strcmp(key, "9s6osm5g") == 0) return "9s6osm5g";
   if (strcmp(key, "architectury") == 0 || strcmp(key, "lhGA9TYQ") == 0) return "lhGA9TYQ";
   if (strcmp(key, "yet-another-config-lib") == 0 || strcmp(key, "yacl") == 0 || strcmp(key, "1eAoo2KR") == 0) return "1eAoo2KR";
+  if (strcmp(key, "embeddium") == 0 || strcmp(key, "sk9rgfiA") == 0) return "sk9rgfiA";
+  if (strcmp(key, "rubidium") == 0 || strcmp(key, "4ZqxOvjD") == 0) return "4ZqxOvjD";
+  if (strcmp(key, "rubidium-extra") == 0 || strcmp(key, "embeddium-extra") == 0 || strcmp(key, "oY2B1pjg") == 0) return "oY2B1pjg";
+  if (strcmp(key, "textrues-embeddium-options") == 0 || strcmp(key, "S1tndFDa") == 0) return "S1tndFDa";
   return key;
 }
 
@@ -3705,7 +3709,9 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
           break;
         }
       }
-      if (modded_ready && strcmp(loader, "Fabric") == 0 && strcmp(mc_ver, "1.21.4") == 0 &&
+      if (modded_ready &&
+          (strcmp(loader, "Fabric") == 0 || strcmp(loader, "Quilt") == 0 ||
+           strcmp(loader, "NeoForge") == 0 || strcmp(loader, "Forge") == 0) &&
           want_pan_client && file_exists_nonempty_w(pan_src)) {
         can_install_pan_client = 1;
       }
@@ -3773,27 +3779,64 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
         strlist_add(&visited_unpinned, canon_proj);
 
         char murl[512];
+        char tmp_err[256] = {0};
+        PanJsonValue* mdata = NULL;
+        const PanJsonValue* chosen = NULL;
         if (ver_id && ver_id[0]) {
           snprintf(murl, sizeof(murl), "https://api.modrinth.com/v2/version/%s", ver_id);
-        } else {
-          snprintf(murl, sizeof(murl),
-                   "https://api.modrinth.com/v2/project/%s/version?game_versions=%%5B%%22%s%%22%%5D&loaders=%%5B%%22%s%%22%%5D",
-                   canon_proj, mc_ver, modrinth_loader);
-        }
-        char tmp_err[256] = {0};
-        PanJsonValue* mdata = http_get_json(hSession, murl, tmp_err, sizeof(tmp_err));
-        const PanJsonValue* chosen = NULL;
-        if (mdata) {
-          if (ver_id && ver_id[0] && mdata->type == PAN_JSON_OBJECT) {
+          mdata = http_get_json(hSession, murl, tmp_err, sizeof(tmp_err));
+          if (mdata && mdata->type == PAN_JSON_OBJECT) {
             chosen = mdata;
-          } else if (mdata->type == PAN_JSON_ARRAY && mdata->u.arr.count > 0) {
-            chosen = mdata->u.arr.items[0];
-            for (size_t mv = 0; mv < mdata->u.arr.count; mv++) {
-              const char* vt = pan_json_str(pan_json_get(mdata->u.arr.items[mv], "version_type"), "");
-              if (strcmp(vt, "release") == 0) {
-                chosen = mdata->u.arr.items[mv];
-                break;
+          }
+        } else {
+          struct { const char* proj; const char* ld; } cands[4];
+          int cand_cnt = 0;
+          cands[cand_cnt].proj = canon_proj;
+          cands[cand_cnt].ld = modrinth_loader;
+          cand_cnt++;
+          if (strcmp(modrinth_loader, "quilt") == 0) {
+            cands[cand_cnt].proj = canon_proj;
+            cands[cand_cnt].ld = "fabric";
+            cand_cnt++;
+          } else if (strcmp(modrinth_loader, "forge") == 0 || strcmp(modrinth_loader, "neoforge") == 0) {
+            if (strcmp(canon_proj, "AANobbMI") == 0) {
+              cands[cand_cnt].proj = "sk9rgfiA";
+              cands[cand_cnt].ld = modrinth_loader;
+              cand_cnt++;
+              if (strcmp(modrinth_loader, "forge") == 0) {
+                cands[cand_cnt].proj = "4ZqxOvjD";
+                cands[cand_cnt].ld = "forge";
+                cand_cnt++;
               }
+            } else if (strcmp(canon_proj, "PtjYWJkn") == 0) {
+              cands[cand_cnt].proj = "oY2B1pjg";
+              cands[cand_cnt].ld = modrinth_loader;
+              cand_cnt++;
+            } else if (strcmp(canon_proj, "Bh37bMuy") == 0) {
+              cands[cand_cnt].proj = "S1tndFDa";
+              cands[cand_cnt].ld = modrinth_loader;
+              cand_cnt++;
+            }
+          }
+          for (int ci = 0; ci < cand_cnt; ci++) {
+            snprintf(murl, sizeof(murl),
+                     "https://api.modrinth.com/v2/project/%s/version?game_versions=%%5B%%22%s%%22%%5D&loaders=%%5B%%22%s%%22%%5D",
+                     cands[ci].proj, mc_ver, cands[ci].ld);
+            mdata = http_get_json(hSession, murl, tmp_err, sizeof(tmp_err));
+            if (mdata && mdata->type == PAN_JSON_ARRAY && mdata->u.arr.count > 0) {
+              chosen = mdata->u.arr.items[0];
+              for (size_t mv = 0; mv < mdata->u.arr.count; mv++) {
+                const char* vt = pan_json_str(pan_json_get(mdata->u.arr.items[mv], "version_type"), "");
+                if (strcmp(vt, "release") == 0) {
+                  chosen = mdata->u.arr.items[mv];
+                  break;
+                }
+              }
+              break;
+            }
+            if (mdata) {
+              pan_json_free(mdata);
+              mdata = NULL;
             }
           }
         }
@@ -3875,8 +3918,8 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       }
 
       if (can_install_pan_client) {
-        int has_fapi = 0;
-        for (size_t k = 0; k < res_cnt; k++) {
+        int has_fapi = (strcmp(loader, "Fabric") != 0);
+        for (size_t k = 0; k < res_cnt && !has_fapi; k++) {
           if (strcmp(res_projs[k], "P7dR8mSH") == 0 && res_files[k][0]) {
             has_fapi = 1;
             break;
@@ -4291,24 +4334,40 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     }
   }
 
+  const char* req_tok = pan_json_str(pan_json_get(req_json, "accessToken"), "");
+  const char* req_xuid = pan_json_str(pan_json_get(req_json, "xuid"), "");
+  int is_offline = (strcmp(acc_type, "offline") == 0);
+  const char* access_tok = (!is_offline && req_tok[0]) ? req_tok : "0";
+  const char* xuid_str = (!is_offline && req_xuid[0]) ? req_xuid : "0";
+  const char* user_type_str = (!is_offline && req_tok[0] && strcmp(req_tok, "0") != 0) ? "msa" : "legacy";
+
   for (size_t i = 0; i < raw_tokens.count; i++) {
-    char a[1024], b[1024];
-    strncpy(a, raw_tokens.items[i], sizeof(a) - 1);
-    a[sizeof(a) - 1] = '\0';
-    str_replace_all(a, "${auth_player_name}", player_name, b, sizeof(b));
-    str_replace_all(b, "${version_name}", version_name, a, sizeof(a));
-    str_replace_all(a, "${game_directory}", inst_dir_utf8, b, sizeof(b));
-    str_replace_all(b, "${assets_root}", assets_utf8, a, sizeof(a));
-    str_replace_all(a, "${assets_index_name}", asset_id, b, sizeof(b));
-    str_replace_all(b, "${auth_uuid}", player_uuid, a, sizeof(a));
-    str_replace_all(a, "${auth_access_token}", "0", b, sizeof(b));
-    str_replace_all(b, "${auth_session}", "0", a, sizeof(a));
-    str_replace_all(a, "${clientid}", "0", b, sizeof(b));
-    str_replace_all(b, "${auth_xuid}", "0", a, sizeof(a));
-    str_replace_all(a, "${user_type}", "legacy", b, sizeof(b));
-    str_replace_all(b, "${version_type}", "Pan-Launcher", a, sizeof(a));
-    str_replace_all(a, "${user_properties}", "{}", b, sizeof(b));
+    char* a = (char*)malloc(4096);
+    char* b = (char*)malloc(4096);
+    if (!a || !b) {
+      free(a);
+      free(b);
+      strlist_add(&all_args, raw_tokens.items[i]);
+      continue;
+    }
+    strncpy(a, raw_tokens.items[i], 4095);
+    a[4095] = '\0';
+    str_replace_all(a, "${auth_player_name}", player_name, b, 4096);
+    str_replace_all(b, "${version_name}", version_name, a, 4096);
+    str_replace_all(a, "${game_directory}", inst_dir_utf8, b, 4096);
+    str_replace_all(b, "${assets_root}", assets_utf8, a, 4096);
+    str_replace_all(a, "${assets_index_name}", asset_id, b, 4096);
+    str_replace_all(b, "${auth_uuid}", player_uuid, a, 4096);
+    str_replace_all(a, "${auth_access_token}", access_tok, b, 4096);
+    str_replace_all(b, "${auth_session}", access_tok, a, 4096);
+    str_replace_all(a, "${clientid}", "0", b, 4096);
+    str_replace_all(b, "${auth_xuid}", xuid_str, a, 4096);
+    str_replace_all(a, "${user_type}", user_type_str, b, 4096);
+    str_replace_all(b, "${version_type}", "Pan-Launcher", a, 4096);
+    str_replace_all(a, "${user_properties}", "{}", b, 4096);
     strlist_add(&all_args, b);
+    free(a);
+    free(b);
   }
   strlist_free(&raw_tokens);
 
@@ -5328,6 +5387,585 @@ void pan_mc_bedrock_install_status_json(char* out_buf, size_t out_cap) {
       opened ? "true" : "false",
       e_ver);
   out_buf[out_cap - 1] = '\0';
+}
+
+/* =========================================================================
+ * Native Microsoft OAuth (Device Code -> Xbox Live -> XSTS -> Minecraft)
+ * ========================================================================= */
+
+typedef struct {
+  int is_entra;
+  char client_id[64];
+  const char* dc_url;
+  const char* tok_url;
+  const char* scope;
+  const char* rps_prefix;
+} PanMsCfg;
+
+static int is_entra_uuid_str(const char* s) {
+  if (!s) return 0;
+  size_t len = strlen(s);
+  if (len != 36) return 0;
+  for (size_t i = 0; i < 36; i++) {
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (s[i] != '-') return 0;
+    } else {
+      if (!isxdigit((unsigned char)s[i])) return 0;
+    }
+  }
+  return 1;
+}
+
+static void resolve_ms_cfg(const char* cid_in, PanMsCfg* out) {
+  memset(out, 0, sizeof(*out));
+  if (cid_in && is_entra_uuid_str(cid_in)) {
+    out->is_entra = 1;
+    strncpy(out->client_id, cid_in, sizeof(out->client_id) - 1);
+    out->dc_url = "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode";
+    out->tok_url = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+    out->scope = "XboxLive.signin offline_access";
+    out->rps_prefix = "d=";
+  } else {
+    out->is_entra = 0;
+    strncpy(out->client_id, "00000000441cc96b", sizeof(out->client_id) - 1);
+    out->dc_url = "https://login.live.com/oauth20_connect.srf";
+    out->tok_url = "https://login.live.com/oauth20_token.srf";
+    out->scope = "service::user.auth.xboxlive.com::MBI_SSL";
+    out->rps_prefix = "t=";
+  }
+}
+
+static void url_encode_form(const char* src, char* dst, size_t cap) {
+  static const char hex[] = "0123456789ABCDEF";
+  size_t j = 0;
+  for (size_t i = 0; src && src[i] && j + 4 < cap; i++) {
+    unsigned char c = (unsigned char)src[i];
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+        c == '-' || c == '_' || c == '.' || c == '~') {
+      dst[j++] = (char)c;
+    } else {
+      dst[j++] = '%';
+      dst[j++] = hex[(c >> 4) & 0xF];
+      dst[j++] = hex[c & 0xF];
+    }
+  }
+  dst[j] = '\0';
+}
+
+static PanJsonValue* ms_winhttp_call(
+    HINTERNET hSession,
+    const wchar_t* method,
+    const char* url_utf8,
+    const char* body,
+    const wchar_t* content_type,
+    const char* bearer,
+    DWORD* out_status) {
+  if (out_status) *out_status = 0;
+  wchar_t wurl[2048];
+  if (!utf8_to_wide(url_utf8, wurl, 2048)) return NULL;
+
+  wchar_t host[256] = {0};
+  wchar_t path_buf[1792] = {0};
+  wchar_t extra[512] = {0};
+  URL_COMPONENTS uc;
+  ZeroMemory(&uc, sizeof(uc));
+  uc.dwStructSize = sizeof(uc);
+  uc.lpszHostName = host;
+  uc.dwHostNameLength = 256;
+  uc.lpszUrlPath = path_buf;
+  uc.dwUrlPathLength = 1500;
+  uc.lpszExtraInfo = extra;
+  uc.dwExtraInfoLength = 512;
+  if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) return NULL;
+
+  wchar_t full_path[2048];
+  _snwprintf(full_path, 2048, L"%ls%ls", path_buf[0] ? path_buf : L"/", extra);
+  full_path[2047] = L'\0';
+
+  HINTERNET hConn = WinHttpConnect(hSession, host, uc.nPort, 0);
+  if (!hConn) return NULL;
+  HINTERNET hReq = WinHttpOpenRequest(hConn, method, full_path, NULL,
+                                      WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+  if (!hReq) {
+    WinHttpCloseHandle(hConn);
+    return NULL;
+  }
+
+  WinHttpAddRequestHeaders(hReq, L"Accept: application/json\r\n", (ULONG)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+  if (content_type && content_type[0]) {
+    wchar_t ct_hdr[256];
+    _snwprintf(ct_hdr, 256, L"Content-Type: %ls\r\n", content_type);
+    WinHttpAddRequestHeaders(hReq, ct_hdr, (ULONG)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+  }
+  if (bearer && bearer[0]) {
+    wchar_t w_auth[4096];
+    wchar_t w_tok[3800];
+    if (utf8_to_wide(bearer, w_tok, 3800)) {
+      _snwprintf(w_auth, 4096, L"Authorization: Bearer %ls\r\n", w_tok);
+      WinHttpAddRequestHeaders(hReq, w_auth, (ULONG)-1L, WINHTTP_ADDREQ_FLAG_ADD);
+    }
+  }
+
+  DWORD body_len = (body && body[0]) ? (DWORD)strlen(body) : 0;
+  BOOL sent = WinHttpSendRequest(hReq, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+                                 body_len ? (LPVOID)body : WINHTTP_NO_REQUEST_DATA,
+                                 body_len, body_len, 0);
+  if (!sent || !WinHttpReceiveResponse(hReq, NULL)) {
+    WinHttpCloseHandle(hReq);
+    WinHttpCloseHandle(hConn);
+    return NULL;
+  }
+
+  DWORD sc = 0, sc_sz = sizeof(sc);
+  WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                      WINHTTP_HEADER_NAME_BY_INDEX, &sc, &sc_sz, WINHTTP_NO_HEADER_INDEX);
+  if (out_status) *out_status = sc;
+
+  size_t cap = 4096, len = 0;
+  char* mem = (char*)malloc(cap);
+  if (!mem) {
+    WinHttpCloseHandle(hReq);
+    WinHttpCloseHandle(hConn);
+    return NULL;
+  }
+  uint8_t chunk[8192];
+  for (;;) {
+    DWORD avail = 0;
+    if (!WinHttpQueryDataAvailable(hReq, &avail) || avail == 0) break;
+    while (avail > 0) {
+      DWORD to_read = avail > sizeof(chunk) ? (DWORD)sizeof(chunk) : avail;
+      DWORD rd = 0;
+      if (!WinHttpReadData(hReq, chunk, to_read, &rd) || rd == 0) break;
+      avail -= rd;
+      if (len + rd + 1 > cap) {
+        size_t ncap = cap * 2;
+        while (ncap < len + rd + 1) ncap *= 2;
+        if (ncap > 2u * 1024u * 1024u) break;
+        char* nb = (char*)realloc(mem, ncap);
+        if (!nb) break;
+        mem = nb;
+        cap = ncap;
+      }
+      memcpy(mem + len, chunk, rd);
+      len += rd;
+    }
+  }
+  mem[len] = '\0';
+  WinHttpCloseHandle(hReq);
+  WinHttpCloseHandle(hConn);
+
+  PanJsonValue* v = pan_json_parse(mem, len);
+  free(mem);
+  return v;
+}
+
+static int ms_exchange_for_minecraft(
+    HINTERNET hSession,
+    const char* msa_token,
+    const char* refresh_token,
+    const PanMsCfg* cfg,
+    char* out_account_json,
+    size_t out_cap,
+    char* err_out,
+    size_t err_cap) {
+  char* esc_msa = (char*)malloc(4096);
+  char* xbl_body = (char*)malloc(4608);
+  if (!esc_msa || !xbl_body) {
+    free(esc_msa);
+    free(xbl_body);
+    _snprintf(err_out, err_cap, "Sin memoria");
+    return 0;
+  }
+  sanitize_json_str(msa_token, esc_msa, 4096);
+  _snprintf(xbl_body, 4608,
+            "{\"Properties\":{\"AuthMethod\":\"RPS\",\"SiteName\":\"user.auth.xboxlive.com\",\"RpsTicket\":\"%s%s\"},"
+            "\"RelyingParty\":\"http://auth.xboxlive.com\",\"TokenType\":\"JWT\"}",
+            cfg->rps_prefix, esc_msa);
+  free(esc_msa);
+
+  DWORD sc = 0;
+  PanJsonValue* xbl = ms_winhttp_call(hSession, L"POST", "https://user.auth.xboxlive.com/user/authenticate",
+                                      xbl_body, L"application/json", NULL, &sc);
+  free(xbl_body);
+  const char* xbl_tok = xbl ? pan_json_str(pan_json_get(xbl, "Token"), "") : "";
+  const PanJsonValue* xui_arr = xbl ? pan_json_get(pan_json_get(xbl, "DisplayClaims"), "xui") : NULL;
+  const PanJsonValue* xui0 = (xui_arr && xui_arr->type == PAN_JSON_ARRAY && xui_arr->u.arr.count > 0) ? xui_arr->u.arr.items[0] : NULL;
+  const char* uhs = xui0 ? pan_json_str(pan_json_get(xui0, "uhs"), "") : "";
+  if (sc < 200 || sc >= 300 || !xbl_tok[0] || !uhs[0]) {
+    if (xbl) pan_json_free(xbl);
+    _snprintf(err_out, err_cap, "Xbox Live rechazó el token Microsoft (HTTP %lu).", (unsigned long)sc);
+    return 0;
+  }
+
+  char* esc_xbl = (char*)malloc(4096);
+  char* xsts_body = (char*)malloc(4608);
+  if (!esc_xbl || !xsts_body) {
+    free(esc_xbl);
+    free(xsts_body);
+    pan_json_free(xbl);
+    _snprintf(err_out, err_cap, "Sin memoria");
+    return 0;
+  }
+  sanitize_json_str(xbl_tok, esc_xbl, 4096);
+  _snprintf(xsts_body, 4608,
+            "{\"Properties\":{\"SandboxId\":\"RETAIL\",\"UserTokens\":[\"%s\"]},"
+            "\"RelyingParty\":\"rp://api.minecraftservices.com/\",\"TokenType\":\"JWT\"}",
+            esc_xbl);
+  free(esc_xbl);
+
+  char uhs_copy[128] = {0};
+  strncpy(uhs_copy, uhs, sizeof(uhs_copy) - 1);
+  pan_json_free(xbl);
+
+  PanJsonValue* xsts = ms_winhttp_call(hSession, L"POST", "https://xsts.auth.xboxlive.com/xsts/authorize",
+                                       xsts_body, L"application/json", NULL, &sc);
+  free(xsts_body);
+  const char* xsts_tok = xsts ? pan_json_str(pan_json_get(xsts, "Token"), "") : "";
+  if (sc < 200 || sc >= 300 || !xsts_tok[0]) {
+    long long xerr = xsts ? (long long)pan_json_num(pan_json_get(xsts, "XErr"), 0) : 0;
+    if (xsts) pan_json_free(xsts);
+    if (xerr == 2148916233LL) {
+      _snprintf(err_out, err_cap, "Tu cuenta Microsoft aún no tiene perfil Xbox Live. Inicia sesión una vez en xbox.com.");
+    } else if (xerr == 2148916238LL) {
+      _snprintf(err_out, err_cap, "La cuenta es menor de edad y requiere un grupo familiar en account.microsoft.com/family.");
+    } else if (xerr == 2148916236LL || xerr == 2148916237LL) {
+      _snprintf(err_out, err_cap, "La cuenta requiere verificación de edad adulta en Xbox.");
+    } else {
+      _snprintf(err_out, err_cap, "Error de autorización Xbox Live (XSTS %lld).", xerr);
+    }
+    return 0;
+  }
+
+  const PanJsonValue* sxui_arr = pan_json_get(pan_json_get(xsts, "DisplayClaims"), "xui");
+  const PanJsonValue* sxui0 = (sxui_arr && sxui_arr->type == PAN_JSON_ARRAY && sxui_arr->u.arr.count > 0) ? sxui_arr->u.arr.items[0] : NULL;
+  const char* sx_uhs = sxui0 ? pan_json_str(pan_json_get(sxui0, "uhs"), uhs_copy) : uhs_copy;
+  const char* sx_xid = sxui0 ? pan_json_str(pan_json_get(sxui0, "xid"), sx_uhs) : sx_uhs;
+
+  char xuid_copy[128] = {0};
+  strncpy(xuid_copy, (sx_xid && sx_xid[0]) ? sx_xid : uhs_copy, sizeof(xuid_copy) - 1);
+
+  char* esc_id = (char*)malloc(4608);
+  char* mc_body = (char*)malloc(5120);
+  if (!esc_id || !mc_body) {
+    free(esc_id);
+    free(mc_body);
+    pan_json_free(xsts);
+    _snprintf(err_out, err_cap, "Sin memoria");
+    return 0;
+  }
+  char raw_id[4300];
+  _snprintf(raw_id, sizeof(raw_id), "XBL3.0 x=%s;%s", (sx_uhs && sx_uhs[0]) ? sx_uhs : uhs_copy, xsts_tok);
+  sanitize_json_str(raw_id, esc_id, 4608);
+  _snprintf(mc_body, 5120, "{\"identityToken\":\"%s\"}", esc_id);
+  free(esc_id);
+  pan_json_free(xsts);
+
+  PanJsonValue* mc = ms_winhttp_call(hSession, L"POST", "https://api.minecraftservices.com/authentication/login_with_xbox",
+                                     mc_body, L"application/json", NULL, &sc);
+  free(mc_body);
+  const char* mc_tok = mc ? pan_json_str(pan_json_get(mc, "access_token"), "") : "";
+  double exp_sec = mc ? pan_json_num(pan_json_get(mc, "expires_in"), 86400.0) : 86400.0;
+  if (sc < 200 || sc >= 300 || !mc_tok[0]) {
+    if (mc) pan_json_free(mc);
+    _snprintf(err_out, err_cap, "Minecraft Services rechazó el inicio de sesión (HTTP %lu).", (unsigned long)sc);
+    return 0;
+  }
+  char* mc_tok_copy = xstrdup(mc_tok);
+  pan_json_free(mc);
+
+  PanJsonValue* prof = ms_winhttp_call(hSession, L"GET", "https://api.minecraftservices.com/minecraft/profile",
+                                       NULL, NULL, mc_tok_copy, &sc);
+  const char* p_id = prof ? pan_json_str(pan_json_get(prof, "id"), "") : "";
+  const char* p_name = prof ? pan_json_str(pan_json_get(prof, "name"), "") : "";
+  if (sc < 200 || sc >= 300 || !p_id[0] || !p_name[0]) {
+    if (prof) pan_json_free(prof);
+    free(mc_tok_copy);
+    _snprintf(err_out, err_cap, "Esta cuenta Microsoft no tiene Minecraft Java Edition o aún no creó su perfil en minecraft.net.");
+    return 0;
+  }
+
+  char raw_u[40] = {0};
+  size_t ri = 0;
+  for (size_t i = 0; p_id[i] && ri < 32; i++) {
+    if (isxdigit((unsigned char)p_id[i])) raw_u[ri++] = (char)tolower((unsigned char)p_id[i]);
+  }
+  raw_u[ri] = '\0';
+  char dashed[48] = {0};
+  if (ri == 32) {
+    _snprintf(dashed, sizeof(dashed), "%.8s-%.4s-%.4s-%.4s-%.12s",
+              raw_u, raw_u + 8, raw_u + 12, raw_u + 16, raw_u + 20);
+  } else {
+    strncpy(dashed, raw_u, sizeof(dashed) - 1);
+  }
+
+  FILETIME ft;
+  ULARGE_INTEGER uli;
+  GetSystemTimeAsFileTime(&ft);
+  uli.LowPart = ft.dwLowDateTime;
+  uli.HighPart = ft.dwHighDateTime;
+  long long now_ms = (long long)((uli.QuadPart - 116444736000000000ULL) / 10000ULL);
+  long long exp_ms = now_ms + (long long)(exp_sec > 300.0 ? exp_sec : 86400.0) * 1000LL;
+
+  char e_name[128], e_xuid[256];
+  char* e_mc = (char*)malloc(4096);
+  char* e_rt = (char*)malloc(4096);
+  sanitize_json_str(p_name, e_name, sizeof(e_name));
+  sanitize_json_str(xuid_copy, e_xuid, sizeof(e_xuid));
+  if (e_mc) sanitize_json_str(mc_tok_copy, e_mc, 4096);
+  if (e_rt) sanitize_json_str(refresh_token ? refresh_token : "", e_rt, 4096);
+
+  _snprintf(out_account_json, out_cap,
+            "{\"id\":\"%s\",\"rawUuid\":\"%s\",\"name\":\"%s\",\"xuid\":\"%s\","
+            "\"accessToken\":\"%s\",\"refreshToken\":\"%s\",\"expiresAt\":%lld,"
+            "\"clientId\":\"%s\",\"mode\":\"%s\",\"ownsMinecraft\":true}",
+            dashed, raw_u, e_name, e_xuid,
+            e_mc ? e_mc : "", e_rt ? e_rt : "", exp_ms,
+            cfg->client_id, cfg->is_entra ? "entra" : "live");
+  out_account_json[out_cap - 1] = '\0';
+
+  free(e_mc);
+  free(e_rt);
+  free(mc_tok_copy);
+  pan_json_free(prof);
+  return 1;
+}
+
+int pan_mc_ms_device_code(const char* req_json, size_t req_len, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 256) return 0;
+  PanJsonValue* jreq = (req_json && req_len > 0) ? pan_json_parse(req_json, req_len) : NULL;
+  const char* cid = jreq ? pan_json_str(pan_json_get(jreq, "clientId"), "") : "";
+  PanMsCfg cfg;
+  resolve_ms_cfg(cid, &cfg);
+  if (jreq) pan_json_free(jreq);
+
+  HINTERNET hSess = create_winhttp_session();
+  if (!hSess) {
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"No se pudo inicializar WinHTTP.\"}");
+    return 0;
+  }
+
+  char e_cid[256], e_scope[512], form[1024];
+  url_encode_form(cfg.client_id, e_cid, sizeof(e_cid));
+  url_encode_form(cfg.scope, e_scope, sizeof(e_scope));
+  if (cfg.is_entra) {
+    _snprintf(form, sizeof(form), "client_id=%s&scope=%s", e_cid, e_scope);
+  } else {
+    _snprintf(form, sizeof(form), "client_id=%s&scope=%s&response_type=device_code", e_cid, e_scope);
+  }
+
+  DWORD sc = 0;
+  PanJsonValue* resp = ms_winhttp_call(hSess, L"POST", cfg.dc_url, form,
+                                       L"application/x-www-form-urlencoded", NULL, &sc);
+  WinHttpCloseHandle(hSess);
+
+  const char* dc = resp ? pan_json_str(pan_json_get(resp, "device_code"), "") : "";
+  const char* uc = resp ? pan_json_str(pan_json_get(resp, "user_code"), "") : "";
+  if (sc < 200 || sc >= 300 || !dc[0] || !uc[0]) {
+    const char* ed = resp ? pan_json_str(pan_json_get(resp, "error_description"), "") : "";
+    const char* er = resp ? pan_json_str(pan_json_get(resp, "error"), "") : "";
+    char esc_err[1024];
+    sanitize_json_str(ed[0] ? ed : (er[0] ? er : "No se pudo solicitar código Microsoft"), esc_err, sizeof(esc_err));
+    if (resp) pan_json_free(resp);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"%s\"}", esc_err);
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+
+  const char* vuri = pan_json_str(pan_json_get(resp, "verification_uri"), "https://www.microsoft.com/link");
+  int interval = (int)pan_json_num(pan_json_get(resp, "interval"), 5.0);
+  int expires_in = (int)pan_json_num(pan_json_get(resp, "expires_in"), 900.0);
+  char s_dc[2048], s_uc[128], s_vuri[512];
+  sanitize_json_str(dc, s_dc, sizeof(s_dc));
+  sanitize_json_str(uc, s_uc, sizeof(s_uc));
+  sanitize_json_str(vuri[0] ? vuri : "https://www.microsoft.com/link", s_vuri, sizeof(s_vuri));
+  pan_json_free(resp);
+
+  _snprintf(out_buf, out_cap,
+            "{\"ok\":true,\"mode\":\"%s\",\"clientId\":\"%s\",\"deviceCode\":\"%s\","
+            "\"userCode\":\"%s\",\"verificationUri\":\"%s\",\"interval\":%d,\"expiresIn\":%d,\"message\":\"\"}",
+            cfg.is_entra ? "entra" : "live", cfg.client_id, s_dc, s_uc, s_vuri,
+            interval < 2 ? 2 : interval, expires_in < 60 ? 60 : expires_in);
+  out_buf[out_cap - 1] = '\0';
+  return 1;
+}
+
+int pan_mc_ms_poll(const char* req_json, size_t req_len, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 512) return 400;
+  PanJsonValue* jreq = (req_json && req_len > 0) ? pan_json_parse(req_json, req_len) : NULL;
+  const char* cid = jreq ? pan_json_str(pan_json_get(jreq, "clientId"), "") : "";
+  const char* dc = jreq ? pan_json_str(pan_json_get(jreq, "deviceCode"), "") : "";
+  if (!dc[0]) {
+    if (jreq) pan_json_free(jreq);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"error\",\"error\":\"Falta deviceCode.\"}");
+    return 400;
+  }
+  PanMsCfg cfg;
+  resolve_ms_cfg(cid, &cfg);
+
+  char* e_dc = (char*)malloc(4096);
+  char* form = (char*)malloc(4608);
+  if (!e_dc || !form) {
+    free(e_dc);
+    free(form);
+    if (jreq) pan_json_free(jreq);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"error\",\"error\":\"Sin memoria\"}");
+    return 500;
+  }
+  url_encode_form(dc, e_dc, 4096);
+  _snprintf(form, 4608, "grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code&client_id=%s&device_code=%s",
+            cfg.client_id, e_dc);
+  free(e_dc);
+  if (jreq) pan_json_free(jreq);
+
+  HINTERNET hSess = create_winhttp_session();
+  if (!hSess) {
+    free(form);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"error\",\"error\":\"Sin WinHTTP\"}");
+    return 500;
+  }
+
+  DWORD sc = 0;
+  PanJsonValue* resp = ms_winhttp_call(hSess, L"POST", cfg.tok_url, form,
+                                       L"application/x-www-form-urlencoded", NULL, &sc);
+  free(form);
+
+  const char* err_c = resp ? pan_json_str(pan_json_get(resp, "error"), "") : "";
+  if (strcmp(err_c, "authorization_pending") == 0) {
+    if (resp) pan_json_free(resp);
+    WinHttpCloseHandle(hSess);
+    _snprintf(out_buf, out_cap, "{\"ok\":true,\"status\":\"pending\"}");
+    return 200;
+  }
+  if (strcmp(err_c, "slow_down") == 0) {
+    if (resp) pan_json_free(resp);
+    WinHttpCloseHandle(hSess);
+    _snprintf(out_buf, out_cap, "{\"ok\":true,\"status\":\"slow_down\"}");
+    return 200;
+  }
+  if (strcmp(err_c, "expired_token") == 0) {
+    if (resp) pan_json_free(resp);
+    WinHttpCloseHandle(hSess);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"expired\",\"code\":\"EXPIRED\",\"error\":\"El código de Microsoft expiró. Vuelve a intentarlo.\"}");
+    return 200;
+  }
+  if (strcmp(err_c, "authorization_declined") == 0 || strcmp(err_c, "access_denied") == 0) {
+    if (resp) pan_json_free(resp);
+    WinHttpCloseHandle(hSess);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"declined\",\"code\":\"DECLINED\",\"error\":\"Inicio de sesión cancelado en Microsoft.\"}");
+    return 200;
+  }
+
+  const char* at = resp ? pan_json_str(pan_json_get(resp, "access_token"), "") : "";
+  const char* rt = resp ? pan_json_str(pan_json_get(resp, "refresh_token"), "") : "";
+  if (sc < 200 || sc >= 300 || !at[0]) {
+    const char* ed = resp ? pan_json_str(pan_json_get(resp, "error_description"), "") : "";
+    char esc_err[1024];
+    sanitize_json_str(ed[0] ? ed : (err_c[0] ? err_c : "Error verificando código Microsoft"), esc_err, sizeof(esc_err));
+    if (resp) pan_json_free(resp);
+    WinHttpCloseHandle(hSess);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"error\",\"error\":\"%s\"}", esc_err);
+    out_buf[out_cap - 1] = '\0';
+    return 400;
+  }
+
+  char* acc_json = (char*)malloc(12288);
+  char ex_err[512] = {0};
+  int ex_ok = acc_json ? ms_exchange_for_minecraft(hSess, at, rt, &cfg, acc_json, 12288, ex_err, sizeof(ex_err)) : 0;
+  if (resp) pan_json_free(resp);
+  WinHttpCloseHandle(hSess);
+
+  if (!ex_ok) {
+    free(acc_json);
+    char esc_err[1024];
+    sanitize_json_str(ex_err, esc_err, sizeof(esc_err));
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"status\":\"error\",\"error\":\"%s\"}", esc_err);
+    out_buf[out_cap - 1] = '\0';
+    return 400;
+  }
+
+  _snprintf(out_buf, out_cap, "{\"ok\":true,\"status\":\"authenticated\",\"account\":%s}", acc_json);
+  out_buf[out_cap - 1] = '\0';
+  free(acc_json);
+  return 200;
+}
+
+int pan_mc_ms_refresh(const char* req_json, size_t req_len, char* out_buf, size_t out_cap) {
+  if (!out_buf || out_cap < 512) return 0;
+  PanJsonValue* jreq = (req_json && req_len > 0) ? pan_json_parse(req_json, req_len) : NULL;
+  const char* cid = jreq ? pan_json_str(pan_json_get(jreq, "clientId"), "") : "";
+  const char* rt = jreq ? pan_json_str(pan_json_get(jreq, "refreshToken"), "") : "";
+  if (!rt[0]) {
+    if (jreq) pan_json_free(jreq);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"Falta refreshToken.\"}");
+    return 0;
+  }
+  PanMsCfg cfg;
+  resolve_ms_cfg(cid, &cfg);
+
+  char e_scope[512];
+  char* e_rt = (char*)malloc(4096);
+  char* form = (char*)malloc(4608);
+  char* rt_keep = xstrdup(rt);
+  if (jreq) pan_json_free(jreq);
+  if (!e_rt || !form || !rt_keep) {
+    free(e_rt);
+    free(form);
+    free(rt_keep);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"Sin memoria\"}");
+    return 0;
+  }
+  url_encode_form(cfg.scope, e_scope, sizeof(e_scope));
+  url_encode_form(rt_keep, e_rt, 4096);
+  _snprintf(form, 4608, "grant_type=refresh_token&client_id=%s&refresh_token=%s&scope=%s",
+            cfg.client_id, e_rt, e_scope);
+  free(e_rt);
+
+  HINTERNET hSess = create_winhttp_session();
+  if (!hSess) {
+    free(form);
+    free(rt_keep);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"Sin WinHTTP\"}");
+    return 0;
+  }
+
+  DWORD sc = 0;
+  PanJsonValue* resp = ms_winhttp_call(hSess, L"POST", cfg.tok_url, form,
+                                       L"application/x-www-form-urlencoded", NULL, &sc);
+  free(form);
+  const char* at = resp ? pan_json_str(pan_json_get(resp, "access_token"), "") : "";
+  const char* new_rt = resp ? pan_json_str(pan_json_get(resp, "refresh_token"), "") : "";
+  if (sc < 200 || sc >= 300 || !at[0]) {
+    const char* ed = resp ? pan_json_str(pan_json_get(resp, "error_description"), "") : "";
+    char esc_err[1024];
+    sanitize_json_str(ed[0] ? ed : "Sesión Microsoft caducada.", esc_err, sizeof(esc_err));
+    if (resp) pan_json_free(resp);
+    WinHttpCloseHandle(hSess);
+    free(rt_keep);
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"%s\"}", esc_err);
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+
+  char* acc_json = (char*)malloc(12288);
+  char ex_err[512] = {0};
+  int ex_ok = acc_json ? ms_exchange_for_minecraft(hSess, at, new_rt[0] ? new_rt : rt_keep, &cfg, acc_json, 12288, ex_err, sizeof(ex_err)) : 0;
+  if (resp) pan_json_free(resp);
+  WinHttpCloseHandle(hSess);
+  free(rt_keep);
+
+  if (!ex_ok) {
+    free(acc_json);
+    char esc_err[1024];
+    sanitize_json_str(ex_err, esc_err, sizeof(esc_err));
+    _snprintf(out_buf, out_cap, "{\"ok\":false,\"error\":\"%s\"}", esc_err);
+    out_buf[out_cap - 1] = '\0';
+    return 0;
+  }
+
+  _snprintf(out_buf, out_cap, "{\"ok\":true,\"account\":%s}", acc_json);
+  out_buf[out_cap - 1] = '\0';
+  free(acc_json);
+  return 1;
 }
 
 

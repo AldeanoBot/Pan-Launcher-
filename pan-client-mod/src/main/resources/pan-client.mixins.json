@@ -9,6 +9,8 @@
     "ParticleManagerMixin",
     "EntityRenderDispatcherMixin",
     "BlockEntityRenderDispatcherMixin",
-    "InactivityFpsLimiterMixin"
+    "InactivityFpsLimiterMixin",
+    "FastMathMixin",
+    "WorldRendererOptMixin"
   ]
 }

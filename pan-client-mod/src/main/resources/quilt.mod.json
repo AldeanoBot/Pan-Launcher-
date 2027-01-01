@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "quilt_loader": {
+    "group": "com.panlauncher.client",
+    "id": "panclient",
+    "version": "${version}",
+    "metadata": {
+      "name": "Pan Client Ultra FPS",
+      "description": "High-FPS universal optimization mod for Pan-Launcher across all Minecraft versions.",
+      "contributors": {
+        "Pan-Launcher": "Author"
+      },
+      "license": "MIT"
+    },
+    "intermediate_mappings": "net.fabricmc:intermediary",
+    "entrypoints": {
+      "client_init": "com.panlauncher.client.PanClientMod"
+    },
+    "depends": [
+      {
+        "id": "quilt_loader",
+        "versions": ">=0.24.0"
+      },
+      {
+        "id": "minecraft",
+        "versions": "*"
+      }
+    ]
+  },
+  "mixin": "pan-client.mixins.json"
+}

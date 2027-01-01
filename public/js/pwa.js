@@ -209,8 +209,43 @@
     return () => changeListeners.delete(fn);
   }
 
+  async function cleanupDesktopServiceWorker() {
+    if (typeof window === 'undefined' || !window.location) return;
+    const host = String(window.location.hostname || '').toLowerCase();
+    const port = Number(window.location.port || 0);
+    const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+    if (!isLoopback) return;
+    const isDesktopPort = port >= 41730 && port <= 41760;
+    let shouldPurge = isDesktopPort;
+    if (!shouldPurge) {
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data && (data.host === 'desktop' || data.canLaunchJava)) shouldPurge = true;
+        }
+      } catch {
+        // Ignore network errors
+      }
+    }
+    if (!shouldPurge) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+      }
+      if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)));
+      }
+    } catch {
+      // Ignore storage/serviceWorker API restrictions
+    }
+  }
+
   function init() {
     if (typeof window === 'undefined') return;
+    void cleanupDesktopServiceWorker();
 
     window.addEventListener('beforeinstallprompt', (ev) => {
       ev.preventDefault();

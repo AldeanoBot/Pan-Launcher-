@@ -227,7 +227,7 @@
                   <label for="pan-particle-density">${escapeHtml(t('panClient.particleDensity'))}</label>
                   <strong class="tabular" id="pan-particle-val">${escapeHtml(String(panClient.particleDensityPercent))}%</strong>
                 </div>
-                <input type="range" id="pan-particle-density" class="pan-client-range" data-pan-field="particleDensityPercent" min="10" max="100" step="5" value="${panClient.particleDensityPercent}">
+                <input type="range" id="pan-particle-density" class="pan-client-range" data-pan-field="particleDensityPercent" min="5" max="100" step="5" value="${panClient.particleDensityPercent}">
               </div>
 
               <div class="perf-slider-group">
@@ -290,6 +290,27 @@
                   <small>${escapeHtml(t('panClient.flag.toggleSprintSub'))}</small>
                 </div>
                 <input type="checkbox" class="pan-client-flag" data-pan-flag="toggleSprint"${panClient.toggleSprint ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.fastMath'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.fastMathSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="fastMath"${panClient.fastMath !== false ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.lightmapThrottle'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.lightmapThrottleSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="lightmapThrottle"${panClient.lightmapThrottle !== false ? ' checked' : ''}>
+              </label>
+              <label class="perf-toggle-row">
+                <div>
+                  <strong>${escapeHtml(t('panClient.flag.entityShadowDisable'))}</strong>
+                  <small>${escapeHtml(t('panClient.flag.entityShadowDisableSub'))}</small>
+                </div>
+                <input type="checkbox" class="pan-client-flag" data-pan-flag="entityShadowDisable"${panClient.entityShadowDisable !== false ? ' checked' : ''}>
               </label>
             </div>
           </div>
@@ -507,7 +528,7 @@
                 <div class="mod-toggle-head">
                   <div>
                     <strong>${escapeHtml(mod.name)}</strong>
-                    <span class="badge badge-historical">${escapeHtml(t(`perf.cat.${mod.category}`, null, mod.category))}</span>
+                    <span class="badge ${mod.builtInDefault ? 'badge-default' : 'badge-historical'}">${escapeHtml(mod.builtInDefault ? t('mods.defaultIncludedBadge') : t(`perf.cat.${mod.category}`, null, mod.category))}</span>
                   </div>
                   <input type="checkbox" class="perf-mod-checkbox" data-mod-id="${escapeHtml(mod.id)}"${mod.enabled ? ' checked' : ''}>
                 </div>

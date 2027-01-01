@@ -163,6 +163,7 @@
       customMods: [],
       resourcePacks: [],
       bedrockServers: clone(DEFAULT_BEDROCK_SERVERS),
+      msaAccount: null,
       skinOverrides: {},
       optionsPresets: {},
       lastInstallResult: null,
@@ -215,6 +216,7 @@
         customMods: Array.isArray(parsed && parsed.customMods) ? parsed.customMods : [],
         resourcePacks: Array.isArray(parsed && parsed.resourcePacks) ? parsed.resourcePacks : [],
         bedrockServers: Array.isArray(parsed && parsed.bedrockServers) ? parsed.bedrockServers : clone(DEFAULT_BEDROCK_SERVERS),
+        msaAccount: (parsed && parsed.msaAccount && parsed.msaAccount.uuid) ? parsed.msaAccount : null,
         skinOverrides: (parsed && parsed.skinOverrides) || {},
         optionsPresets: (parsed && parsed.optionsPresets) || {},
         optionsPendingApply: Boolean(parsed && parsed.optionsPendingApply)
@@ -741,6 +743,8 @@
           localHostHealthCache = {
             canLaunchJava,
             supportsBedrock: Boolean(data.bedrock),
+            supportsMsAuth: Boolean(data.msAuth),
+            legacyHost: Boolean(canLaunchJava && (!data.bedrock || !data.resourcePacks)),
             service: data.service || 'local',
             supportsResourcePacks,
             resourcePacksDir,
@@ -755,6 +759,8 @@
     return {
       canLaunchJava: false,
       supportsBedrock: false,
+      supportsMsAuth: false,
+      legacyHost: false,
       service: 'web',
       supportsResourcePacks: true,
       resourcePacksDir: '',
@@ -1142,6 +1148,15 @@
   function activeSessionProfile() {
     if (store.config.session.mode === 'offline') {
       return store.locals.find((p) => p.id === store.config.session.localId) || null;
+    }
+    if (store.msaAccount && store.msaAccount.uuid && store.msaAccount.name) {
+      return {
+        id: store.msaAccount.uuid,
+        name: store.msaAccount.name,
+        uuid: store.msaAccount.uuid,
+        xuid: store.msaAccount.xuid || '',
+        type: 'microsoft'
+      };
     }
     return null;
   }
@@ -1808,19 +1823,101 @@
     }),
     auth: Object.freeze({
       status: async () => ({
-        profile: null,
-        canRestore: false,
+        profile: (store.msaAccount && store.msaAccount.uuid && store.msaAccount.name)
+          ? {
+              id: store.msaAccount.uuid,
+              name: store.msaAccount.name,
+              uuid: store.msaAccount.uuid,
+              xuid: store.msaAccount.xuid || ''
+            }
+          : null,
+        canRestore: Boolean(store.msaAccount && store.msaAccount.refreshToken),
         encryptionAvailable: true,
-        storageBackend: 'web-local',
-        redirectUri: `${window.location.origin}/callback`
+        storageBackend: 'microsoft-device-code',
+        redirectUri: 'https://login.live.com/oauth20_desktop.srf'
       }),
+      startDeviceCode: async () => {
+        const clientId = (store.config.microsoft && store.config.microsoft.clientId) || '';
+        const resp = await fetch('/api/local/auth/microsoft/device-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ clientId })
+        });
+        const ct = resp.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) {
+          throw new Error(tr('auth.errLegacyHost', null, 'Este host local no incluye autenticación Microsoft; ejecuta la versión más reciente de Pan-Launcher.'));
+        }
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || data.ok === false) {
+          throw new Error((data && data.error) || tr('auth.errStartFail', null, 'No se pudo iniciar el inicio de sesión con Microsoft.'));
+        }
+        return data;
+      },
+      pollDeviceCode: async (deviceCode) => {
+        const clientId = (store.config.microsoft && store.config.microsoft.clientId) || '';
+        const resp = await fetch('/api/local/auth/microsoft/poll', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceCode: String(deviceCode || ''), clientId })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok && data.status !== 'pending') {
+          throw new Error((data && data.error) || tr('auth.errPollFail', null, 'Error comprobando el estado de Microsoft.'));
+        }
+        if (data.status === 'complete' && data.account && data.account.uuid && data.account.name) {
+          store.msaAccount = {
+            uuid: String(data.account.uuid),
+            name: String(data.account.name),
+            xuid: String(data.account.xuid || ''),
+            accessToken: String(data.account.accessToken || ''),
+            refreshToken: String(data.account.refreshToken || ''),
+            expiresAt: data.account.expiresAt || null
+          };
+          store.config.session.mode = 'online';
+          saveStore();
+        }
+        return data;
+      },
       signIn: async () => {
-        throw microsoftDesktopError();
+        throw new Error(tr('auth.useDeviceModal', null, 'Pulsa Iniciar con Microsoft para obtener el código de verificación.'));
       },
       restore: async () => {
-        throw microsoftDesktopError();
+        const refreshToken = store.msaAccount && store.msaAccount.refreshToken ? String(store.msaAccount.refreshToken) : '';
+        if (!refreshToken) {
+          throw new Error(tr('auth.errNoRefresh', null, 'No hay una sesión de Microsoft guardada para renovar.'));
+        }
+        const clientId = (store.config.microsoft && store.config.microsoft.clientId) || '';
+        const resp = await fetch('/api/local/auth/microsoft/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken, clientId })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data || data.ok === false || !data.account) {
+          throw new Error((data && data.error) || tr('auth.errRefreshFail', null, 'No se pudo renovar la sesión de Microsoft.'));
+        }
+        store.msaAccount = {
+          uuid: String(data.account.uuid),
+          name: String(data.account.name),
+          xuid: String(data.account.xuid || ''),
+          accessToken: String(data.account.accessToken || ''),
+          refreshToken: String(data.account.refreshToken || refreshToken),
+          expiresAt: data.account.expiresAt || null
+        };
+        store.config.session.mode = 'online';
+        saveStore();
+        return {
+          id: store.msaAccount.uuid,
+          name: store.msaAccount.name,
+          uuid: store.msaAccount.uuid,
+          xuid: store.msaAccount.xuid
+        };
       },
-      signOut: async () => ({ ok: true })
+      signOut: async () => {
+        store.msaAccount = null;
+        saveStore();
+        return { ok: true };
+      }
     }),
     session: Object.freeze({
       status: async () => ({
@@ -1828,7 +1925,7 @@
         profile: activeSessionProfile(),
         locals: clone(store.locals),
         activeLocalId: store.config.session.localId,
-        onlineAvailable: false
+        onlineAvailable: Boolean(store.msaAccount && store.msaAccount.accessToken)
       }),
       setMode: async (mode) => {
         if (mode !== 'online' && mode !== 'offline') throw new Error('Modo no válido.');
@@ -2217,6 +2314,8 @@
           javaPath: resolvedJavaPath,
           username: preflight.profile.name,
           uuid: preflight.profile.id,
+          accessToken: (preflight.mode === 'online' && store.msaAccount && store.msaAccount.accessToken) ? String(store.msaAccount.accessToken) : '',
+          xuid: (preflight.mode === 'online' && store.msaAccount && store.msaAccount.xuid) ? String(store.msaAccount.xuid) : '',
           accountType: preflight.mode === 'offline' ? 'offline' : 'msa',
           enabledModIds,
           customModFiles,
@@ -3325,6 +3424,171 @@
         const data = await resp.json().catch(() => null);
         if (data && typeof data === 'object') return data;
         return { ok: false, error: `Error HTTP ${resp.status}` };
+      }
+    }),
+    modrinth: Object.freeze({
+      search: async (opts) => {
+        const o = opts || {};
+        const q = String(o.query || '').trim();
+        const projectType = o.projectType === 'resourcepack' ? 'resourcepack' : 'mod';
+        const mcVersion = String(o.mcVersion || '').trim();
+        const loader = String(o.loader || '').trim().toLowerCase();
+        const limit = Math.max(1, Math.min(24, Number(o.limit) || 12));
+        const index = String(o.index || (q ? 'relevance' : 'downloads'));
+
+        const qs = new URLSearchParams({
+          q,
+          projectType,
+          mcVersion,
+          loader,
+          limit: String(limit),
+          index
+        });
+        try {
+          const resp = await fetch(`/api/pan/modrinth/search?${qs.toString()}`, { cache: 'no-store' });
+          const ct = resp.headers.get('content-type') || '';
+          if (resp.ok && ct.includes('application/json')) {
+            return await resp.json();
+          }
+        } catch {
+          // Fall back to direct Modrinth HTTPS API when running on static/local desktop host
+        }
+
+        const facets = [[`project_type:${projectType}`]];
+        if (mcVersion) facets.push([`versions:${mcVersion}`]);
+        if (projectType === 'mod' && ['fabric', 'forge', 'neoforge', 'quilt'].includes(loader)) {
+          facets.push([`categories:${loader}`]);
+        }
+        const directQs = new URLSearchParams({
+          limit: String(limit),
+          index,
+          facets: JSON.stringify(facets)
+        });
+        if (q) directQs.set('query', q);
+        const directResp = await fetch(`https://api.modrinth.com/v2/search?${directQs.toString()}`, { cache: 'no-store' });
+        if (!directResp.ok) {
+          throw new Error(tr('modrinth.errSearch', null, `No se pudo conectar con Modrinth (HTTP ${directResp.status}).`));
+        }
+        const raw = await directResp.json();
+        const hits = Array.isArray(raw && raw.hits)
+          ? raw.hits.map((h) => ({
+              projectId: String(h.project_id || h.slug || ''),
+              slug: String(h.slug || ''),
+              title: String(h.title || h.slug || 'Modrinth'),
+              description: String(h.description || ''),
+              author: String(h.author || 'Modrinth'),
+              iconUrl: (typeof h.icon_url === 'string' && /^https:\/\//i.test(h.icon_url)) ? h.icon_url : '',
+              downloads: Number(h.downloads || 0),
+              categories: Array.isArray(h.categories) ? h.categories.slice(0, 6) : [],
+              versions: Array.isArray(h.versions) ? h.versions : [],
+              latestVersion: String(h.latest_version || ''),
+              projectType
+            }))
+          : [];
+        return {
+          ok: true,
+          source: 'modrinth-direct',
+          totalHits: Number((raw && raw.total_hits) || hits.length),
+          hits
+        };
+      },
+      resolveVersion: async (projectId, opts) => {
+        const cleanId = String(projectId || '').trim();
+        if (!/^[A-Za-z0-9_-]{2,64}$/.test(cleanId)) {
+          throw new Error(tr('modrinth.errBadProject', null, 'Proyecto de Modrinth no válido.'));
+        }
+        const o = opts || {};
+        const projectType = o.projectType === 'resourcepack' ? 'resourcepack' : 'mod';
+        const mcVersion = String(o.mcVersion || '').trim();
+        const loader = String(o.loader || '').trim().toLowerCase();
+
+        const qs = new URLSearchParams({ projectType, mcVersion, loader });
+        try {
+          const resp = await fetch(`/api/pan/modrinth/versions/${encodeURIComponent(cleanId)}?${qs.toString()}`, { cache: 'no-store' });
+          const ct = resp.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const parsed = await resp.json();
+            if (resp.ok && parsed && parsed.ok) return parsed;
+            if (resp.status >= 400 && resp.status < 500) {
+              throw new Error((parsed && parsed.error) || tr('modrinth.errNoFiles', null, 'Sin archivos compatibles en Modrinth.'));
+            }
+          }
+        } catch (err) {
+          if (err && err.message && /Sin archivos|no tiene archivos/i.test(err.message)) throw err;
+        }
+
+        const directFetchVersions = async (useVer, useLoader) => {
+          const params = new URLSearchParams();
+          if (useVer && mcVersion) params.set('game_versions', JSON.stringify([mcVersion]));
+          if (projectType === 'mod' && useLoader && ['fabric', 'forge', 'neoforge', 'quilt'].includes(loader)) {
+            params.set('loaders', JSON.stringify([loader]));
+          }
+          const qStr = params.toString();
+          const r = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(cleanId)}/version${qStr ? `?${qStr}` : ''}`);
+          if (!r.ok) return [];
+          const arr = await r.json();
+          return Array.isArray(arr) ? arr : [];
+        };
+
+        let list = await directFetchVersions(Boolean(mcVersion), Boolean(loader));
+        if (!list.length && mcVersion && loader && projectType === 'mod') {
+          list = await directFetchVersions(false, true);
+        }
+        if (!list.length && mcVersion) {
+          list = await directFetchVersions(false, false);
+        }
+        if (!list.length) {
+          throw new Error(tr('modrinth.errNoFiles', null, 'Este proyecto no tiene archivos descargables en Modrinth.'));
+        }
+        const preferredExt = projectType === 'resourcepack' ? '.zip' : '.jar';
+        const ordered = [
+          ...list.filter((v) => v && v.version_type === 'release'),
+          ...list.filter((v) => v && v.version_type !== 'release')
+        ];
+        for (const ver of ordered) {
+          const files = Array.isArray(ver && ver.files) ? ver.files : [];
+          const match = files.find((f) => f && f.primary && String(f.filename || '').toLowerCase().endsWith(preferredExt))
+            || files.find((f) => f && String(f.filename || '').toLowerCase().endsWith(preferredExt))
+            || files.find((f) => f && f.primary)
+            || files[0];
+          if (match && match.url && match.filename) {
+            return {
+              ok: true,
+              projectId: cleanId,
+              versionId: String(ver.id || ''),
+              versionNumber: String(ver.version_number || ''),
+              gameVersions: Array.isArray(ver.game_versions) ? ver.game_versions : [],
+              loaders: Array.isArray(ver.loaders) ? ver.loaders : [],
+              filename: String(match.filename).replace(/[\\/]/g, ''),
+              url: String(match.url),
+              size: Number(match.size || 0)
+            };
+          }
+        }
+        throw new Error(tr('modrinth.errNoFiles', null, 'No se encontró archivo descargable en Modrinth.'));
+      },
+      downloadBytes: async (url) => {
+        const parsed = new URL(String(url || ''));
+        if (parsed.protocol !== 'https:' || (parsed.hostname !== 'cdn.modrinth.com' && !parsed.hostname.endsWith('.modrinth.com'))) {
+          throw new Error(tr('modrinth.errBadUrl', null, 'URL de descarga fuera de Modrinth CDN.'));
+        }
+        try {
+          const proxyResp = await fetch('/api/pan/modrinth/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: parsed.toString() })
+          });
+          if (proxyResp.ok && !(proxyResp.headers.get('content-type') || '').includes('application/json')) {
+            return await proxyResp.arrayBuffer();
+          }
+        } catch {
+          // Fall back to direct CDN fetch
+        }
+        const directResp = await fetch(parsed.toString());
+        if (!directResp.ok) {
+          throw new Error(tr('modrinth.errDownload', null, `No se pudo descargar desde Modrinth (HTTP ${directResp.status}).`));
+        }
+        return await directResp.arrayBuffer();
       }
     })
   });

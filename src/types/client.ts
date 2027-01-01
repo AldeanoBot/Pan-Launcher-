@@ -2,7 +2,7 @@ export type NavSection = 'launcher' | 'multiplayer' | 'mods' | 'hud' | 'accounts
 
 export type HardwareTier = 'low' | 'mid' | 'high';
 
-export type ModLoader = 'Fabric' | 'NeoForge' | 'Quilt' | 'Vanilla+';
+export type ModLoader = 'Fabric' | 'NeoForge' | 'Quilt' | 'Forge' | 'Vanilla+';
 
 export type GarbageCollector = 'ZGC' | 'G1GC' | 'Shenandoah';
 
@@ -76,6 +76,10 @@ export interface PanClientSettings {
   entityMaxDistance: number; // 32 to 128 blocks
   blockEntityCulling: boolean;
   blockEntityMaxDistance: number; // 24 to 96 blocks
+  fastMath?: boolean;
+  lightmapThrottle?: boolean;
+  distantItemCulling?: boolean;
+  entityShadowDisable?: boolean;
   fastHudBatching: boolean;
   unfocusedFpsCap: number; // 5 to 60 (0 = disabled)
   showFpsHud: boolean;

@@ -25,6 +25,10 @@ int pan_mc_bedrock_launch(const char* req_json, size_t req_len, char* out_buf, s
 int pan_mc_bedrock_install_start(char* out_buf, size_t out_cap);
 void pan_mc_bedrock_install_status_json(char* out_buf, size_t out_cap);
 
+int pan_mc_ms_device_code(const char* req_json, size_t req_len, char* out_buf, size_t out_cap);
+int pan_mc_ms_poll(const char* req_json, size_t req_len, char* out_buf, size_t out_cap);
+int pan_mc_ms_refresh(const char* req_json, size_t req_len, char* out_buf, size_t out_cap);
+
 #ifdef __cplusplus
 }
 #endif

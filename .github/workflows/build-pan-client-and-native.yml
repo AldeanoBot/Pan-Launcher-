@@ -35,17 +35,18 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew build --no-daemon
-      - name: Stage pan-client.jar into assets/mods
+      - name: Stage pan-client.jar into public/assets/mods
         run: |
           set -euo pipefail
-          mkdir -p assets/mods
+          mkdir -p assets/mods public/assets/mods
           JAR_PATH=$(find pan-client-mod/build/libs -maxdepth 1 -type f -name 'pan-client-*.jar' | grep -vE '-(sources|dev|javadoc)\.jar$' | sort | head -n1)
           test -n "$JAR_PATH"
           cp "$JAR_PATH" assets/mods/pan-client.jar
+          cp "$JAR_PATH" public/assets/mods/pan-client.jar
       - uses: actions/upload-artifact@v4
         with:
           name: pan-client-jar
-          path: assets/mods/pan-client.jar
+          path: public/assets/mods/pan-client.jar
           if-no-files-found: error
 
   build-windows-native-hosts:
@@ -57,11 +58,10 @@ jobs:
       - name: Compile pan-host.exe & pan-stub.exe
         run: |
           mkdir -p native
-          convert assets/pan-logo.png -resize 256x256 native/pan.ico
-          echo '1 ICON "native/pan.ico"' > native/pan.rc
-          x86_64-w64-mingw32-windres native/pan.rc -O coff -o native/pan.res
-          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_stub.c native/pan.res -o native/pan-stub.exe
-          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_host.c src/native/pan_mc.c src/native/pan_json.c src/native/pan_win32_webview2_host.c native/pan.res -lwinhttp -lshell32 -lole32 -luuid -ladvapi32 -lgdi32 -luser32 -lcomdlg32 -lshlwapi -lcrypt32 -o native/pan-host.exe
+          x86_64-w64-mingw32-windres src/native/pan_stub.rc -O coff -o native/pan_stub.res
+          x86_64-w64-mingw32-windres src/native/pan_host.rc -O coff -o native/pan_host.res
+          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_stub.c native/pan_stub.res -lws2_32 -lshell32 -lole32 -luuid -lcomctl32 -lgdi32 -luser32 -o native/pan-stub.exe
+          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_host.c src/native/pan_mc.c native/pan_host.res -lws2_32 -lwinhttp -lshell32 -lole32 -luuid -ladvapi32 -lgdi32 -luser32 -lcomdlg32 -lshlwapi -lcrypt32 -lbcrypt -ldwmapi -o native/pan-host.exe
       - uses: actions/upload-artifact@v4
         with:
           name: pan-windows-native-binaries

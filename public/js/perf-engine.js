@@ -149,6 +149,10 @@
     entityMaxDistance: 64,
     blockEntityCulling: true,
     blockEntityMaxDistance: 48,
+    fastMath: true,
+    lightmapThrottle: true,
+    distantItemCulling: true,
+    entityShadowDisable: true,
     fastHudBatching: true,
     unfocusedFpsCap: 15,
     showFpsHud: true,
@@ -296,14 +300,14 @@
   const PERF_MODS = Object.freeze([
     {
       id: 'pan-client',
-      name: 'Pan Client (Mod Propio)',
-      version: '1.0.0',
+      name: 'Pan Client Ultra FPS (Todas las versiones)',
+      version: '2.0.0',
       category: 'render',
-      fpsBoostPercent: 48,
-      ramSavedMb: 95,
+      fpsBoostPercent: 64,
+      ramSavedMb: 120,
       conflictsWith: [],
-      description: 'Cliente FPS integrado: menú con Shift Izq. (rebindeable), filtro inteligente de partículas, culling de entidades ocultas/lejanas sin bajar chunks y límite automático en segundo plano.',
-      loaders: ['Fabric']
+      description: 'Cliente ultra-FPS universal (1.8 a 26.3+): FastMath LUT 16-bit, lightmap 60Hz, culling inteligente de partículas/entidades/ítems sin bajar chunks y menú con Shift Izq.',
+      loaders: ['Fabric', 'Quilt', 'NeoForge', 'Forge']
     },
     {
       id: 'sodium',
@@ -313,8 +317,8 @@
       fpsBoostPercent: 165,
       ramSavedMb: 190,
       conflictsWith: ['optifine', 'vulkanmod'],
-      description: 'Motor OpenGL multi-draw moderno y mallado paralelo de chunks.',
-      loaders: ['Fabric', 'NeoForge', 'Quilt']
+      description: 'Motor OpenGL multi-draw moderno y mallado paralelo (Fabric 1.16.3–26.4+, Quilt, NeoForge y Forge via Embeddium).',
+      loaders: ['Fabric', 'Quilt', 'NeoForge', 'Forge']
     },
     {
       id: 'sodium-extra',
@@ -324,8 +328,8 @@
       fpsBoostPercent: 22,
       ramSavedMb: 30,
       conflictsWith: ['optifine', 'vulkanmod'],
-      description: 'Control fino de animaciones, partículas y niebla/clima sobre Sodium sin recortar chunks.',
-      loaders: ['Fabric', 'NeoForge', 'Quilt']
+      description: 'Control fino de animaciones, partículas y niebla/clima sobre Sodium o Embeddium sin recortar chunks.',
+      loaders: ['Fabric', 'Quilt', 'NeoForge', 'Forge']
     },
     {
       id: 'reeses-sodium-options',
@@ -335,8 +339,8 @@
       fpsBoostPercent: 4,
       ramSavedMb: 15,
       conflictsWith: ['optifine', 'vulkanmod'],
-      description: 'Menú de vídeo de Sodium rápido y con búsqueda integrada.',
-      loaders: ['Fabric', 'NeoForge', 'Quilt']
+      description: 'Menú de vídeo de Sodium / Embeddium rápido y con búsqueda integrada.',
+      loaders: ['Fabric', 'Quilt', 'NeoForge', 'Forge']
     },
     {
       id: 'lithium',
@@ -530,6 +534,10 @@
       entityMaxDistance: Math.max(24, Math.min(128, Number.isFinite(Number(src.entityMaxDistance)) ? Number(src.entityMaxDistance) : DEFAULT_PAN_CLIENT.entityMaxDistance)),
       blockEntityCulling: typeof src.blockEntityCulling === 'boolean' ? src.blockEntityCulling : DEFAULT_PAN_CLIENT.blockEntityCulling,
       blockEntityMaxDistance: Math.max(20, Math.min(96, Number.isFinite(Number(src.blockEntityMaxDistance)) ? Number(src.blockEntityMaxDistance) : DEFAULT_PAN_CLIENT.blockEntityMaxDistance)),
+      fastMath: typeof src.fastMath === 'boolean' ? src.fastMath : DEFAULT_PAN_CLIENT.fastMath,
+      lightmapThrottle: typeof src.lightmapThrottle === 'boolean' ? src.lightmapThrottle : DEFAULT_PAN_CLIENT.lightmapThrottle,
+      distantItemCulling: typeof src.distantItemCulling === 'boolean' ? src.distantItemCulling : DEFAULT_PAN_CLIENT.distantItemCulling,
+      entityShadowDisable: typeof src.entityShadowDisable === 'boolean' ? src.entityShadowDisable : DEFAULT_PAN_CLIENT.entityShadowDisable,
       fastHudBatching: typeof src.fastHudBatching === 'boolean' ? src.fastHudBatching : DEFAULT_PAN_CLIENT.fastHudBatching,
       unfocusedFpsCap: Math.max(0, Math.min(60, Number.isFinite(Number(src.unfocusedFpsCap)) ? Number(src.unfocusedFpsCap) : DEFAULT_PAN_CLIENT.unfocusedFpsCap)),
       showFpsHud: typeof src.showFpsHud === 'boolean' ? src.showFpsHud : DEFAULT_PAN_CLIENT.showFpsHud,
@@ -582,10 +590,14 @@
       : 'auto';
     const device = detectDeviceHardware();
     const hardwareTier = hardwareMode === 'auto' ? device.detectedTier : hardwareMode;
-    const exportLoader = perf.exportLoader === 'NeoForge' ? 'NeoForge' : 'Fabric';
+    const exportLoader = ['Fabric', 'NeoForge', 'Forge', 'Quilt'].includes(perf.exportLoader)
+      ? perf.exportLoader
+      : 'Fabric';
+    const defaultSet = new Set(FULL_SAFE_MOD_STACK);
     const mods = PERF_MODS.map((m) => ({
       ...m,
       description: tr(`perf.mod.${m.id}.desc`, null, m.description),
+      builtInDefault: defaultSet.has(m.id),
       enabled: enabledIds.includes(m.id)
     }));
     return {
@@ -828,7 +840,7 @@
       warnings.push(tr('perf.warn.c2me', { cores: normalized.device.cores }, `C2ME aprovecha 6+ hilos de CPU; este dispositivo reporta ${normalized.device.cores} hilos.`));
     }
     if (normalized.exportLoader === 'NeoForge') {
-      const fabricOnly = ['pan-client', 'krypton', 'nvidium', 'vulkanmod', 'moreculling'].filter((id) => enabledIds.has(id));
+      const fabricOnly = ['krypton', 'nvidium', 'vulkanmod', 'moreculling'].filter((id) => enabledIds.has(id));
       if (fabricOnly.length) {
         warnings.push(tr('perf.warn.neoforgeFabricOnly', { mods: fabricOnly.join(', ') }, `Para .mrpack en NeoForge se omitirán mods exclusivos de Fabric (${fabricOnly.join(', ')}).`));
       }

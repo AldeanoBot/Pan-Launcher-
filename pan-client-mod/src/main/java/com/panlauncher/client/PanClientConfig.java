@@ -20,11 +20,15 @@ public final class PanClientConfig {
     public int menuKeyCode = GLFW.GLFW_KEY_LEFT_SHIFT;
     public String menuKeyName = "key.keyboard.left.shift";
     public boolean particleCulling = true;
-    public int particleDensityPercent = 35;
+    public int particleDensityPercent = 25;
     public boolean entityCulling = true;
     public int entityMaxDistance = 64;
+    public boolean distantItemCulling = true;
+    public boolean entityShadowDisable = true;
     public boolean blockEntityCulling = true;
     public int blockEntityMaxDistance = 48;
+    public boolean fastMath = true;
+    public boolean lightmapThrottle = true;
     public boolean fastHudBatching = true;
     public int unfocusedFpsCap = 15;
     public boolean showFpsHud = true;
@@ -95,7 +99,7 @@ public final class PanClientConfig {
         if (menuKeyName == null || menuKeyName.isBlank()) {
             menuKeyName = "key.keyboard.left.shift";
         }
-        particleDensityPercent = Math.max(10, Math.min(100, particleDensityPercent));
+        particleDensityPercent = Math.max(5, Math.min(100, particleDensityPercent));
         entityMaxDistance = Math.max(24, Math.min(128, entityMaxDistance));
         blockEntityMaxDistance = Math.max(20, Math.min(96, blockEntityMaxDistance));
         unfocusedFpsCap = Math.max(0, Math.min(60, unfocusedFpsCap));

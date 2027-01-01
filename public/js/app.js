@@ -1073,6 +1073,241 @@
     }
   }
 
+  function refreshModrinthResults(kind) {
+    const bucket = kind === 'resourcepack' ? 'resourcepack' : 'mod';
+    const current = state();
+    const mr = current && current.modrinth && current.modrinth[bucket];
+    const isLoading = Boolean(mr && mr.loading);
+    const activeQuery = String((mr && mr.query) || '').toLowerCase();
+    const panelId = bucket === 'resourcepack' ? 'rpacks-modrinth' : 'mods-modrinth';
+    const panel = document.getElementById(panelId);
+    if (panel) {
+      panel.querySelectorAll(`[data-action="modrinth-search"][data-kind="${bucket}"]`).forEach((btn) => {
+        btn.disabled = isLoading;
+        if (btn.classList.contains('btn-primary')) {
+          btn.textContent = isLoading
+            ? t('modrinth.searchingBtn', null, 'Buscando...')
+            : t('modrinth.searchBtn', null, 'Buscar');
+        }
+      });
+      panel.querySelectorAll(`.modrinth-tag-btn[data-kind="${bucket}"]`).forEach((btn) => {
+        btn.classList.toggle('btn-primary', (btn.getAttribute('data-tag') || '').toLowerCase() === activeQuery);
+      });
+    }
+    const elId = bucket === 'resourcepack' ? 'rpacks-modrinth-results' : 'mods-modrinth-results';
+    const renderer = bucket === 'resourcepack' ? Nexus.views.rpacksModrinthResults : Nexus.views.modsModrinthResults;
+    const container = document.getElementById(elId);
+    if (container && typeof renderer === 'function') {
+      container.innerHTML = renderer(current);
+      hydrateIcons(container);
+      return;
+    }
+    refresh();
+  }
+
+  async function searchModrinth(kind, options) {
+    const current = state();
+    if (!current || !Nexus.api || !Nexus.api.modrinth) return;
+    const bucket = kind === 'resourcepack' ? 'resourcepack' : 'mod';
+    const mrStore = (current.modrinth = current.modrinth || {});
+    const mr = (mrStore[bucket] = mrStore[bucket] || {
+      query: '',
+      matchTarget: true,
+      loading: false,
+      error: '',
+      hits: [],
+      loadedOnce: false,
+      installingId: ''
+    });
+    const opts = options || {};
+    if (opts.onlyIfEmpty && mr.loadedOnce && !mr.error) return;
+
+    const target = resolveLaunchProfileForMods(current);
+    mr.loading = true;
+    mr.error = '';
+    refreshModrinthResults(bucket);
+
+    try {
+      const res = await Nexus.api.modrinth.search({
+        query: mr.query || '',
+        projectType: bucket,
+        mcVersion: mr.matchTarget ? target.gameVersion : '',
+        loader: (bucket === 'mod' && mr.matchTarget && target.loader !== 'vanilla') ? target.loader : '',
+        limit: 12,
+        index: mr.query ? 'relevance' : 'downloads'
+      });
+      mr.hits = Array.isArray(res && res.hits) ? res.hits : [];
+      mr.loadedOnce = true;
+      mr.error = '';
+    } catch (error) {
+      mr.hits = [];
+      mr.loadedOnce = true;
+      mr.error = publicErrorMessage(error);
+    } finally {
+      mr.loading = false;
+      refreshModrinthResults(bucket);
+    }
+  }
+
+  async function installModrinthProject(kind, projectId, title) {
+    const current = state();
+    if (!current || !Nexus.api || !Nexus.api.modrinth || !projectId) return;
+    const bucket = kind === 'resourcepack' ? 'resourcepack' : 'mod';
+    const mrStore = (current.modrinth = current.modrinth || {});
+    const mr = (mrStore[bucket] = mrStore[bucket] || {
+      query: '',
+      matchTarget: true,
+      loading: false,
+      error: '',
+      hits: [],
+      loadedOnce: false,
+      installingId: ''
+    });
+    if (mr.installingId) return;
+    mr.installingId = projectId;
+    refreshModrinthResults(bucket);
+    try {
+      const target = resolveLaunchProfileForMods(current);
+      const resolved = await Nexus.api.modrinth.resolveVersion(projectId, {
+        projectType: bucket,
+        mcVersion: target.gameVersion,
+        loader: bucket === 'mod' ? target.loader : ''
+      });
+      const buf = await Nexus.api.modrinth.downloadBytes(resolved.url);
+      const fileObj = typeof File === 'function'
+        ? new File([buf], resolved.filename)
+        : { name: resolved.filename, size: buf.byteLength, arrayBuffer: async () => buf };
+      if (bucket === 'resourcepack') {
+        await handleResourcePackFiles([fileObj]);
+      } else {
+        await handleCustomModFiles([fileObj]);
+      }
+      toast(t('msg.modrinthInstalled', { name: title || resolved.filename, ver: resolved.versionNumber || 'latest' }));
+    } catch (error) {
+      toast(publicErrorMessage(error), 'error');
+    } finally {
+      mr.installingId = '';
+      refreshModrinthResults(bucket);
+    }
+  }
+
+  function closeMsDeviceModal() {
+    const existing = document.getElementById('ms-device-modal');
+    if (existing) {
+      if (typeof existing._cleanup === 'function') existing._cleanup();
+      existing.remove();
+    }
+  }
+
+  async function showMsDeviceCodeModal() {
+    if (typeof document === 'undefined' || !document.body) return;
+    if (!Nexus.api.auth || typeof Nexus.api.auth.startDeviceCode !== 'function') {
+      throw new Error(t('msg.msProfileFail'));
+    }
+    closeMsDeviceModal();
+
+    const started = await Nexus.api.auth.startDeviceCode();
+    const userCode = String(started.userCode || '');
+    const deviceCode = String(started.deviceCode || '');
+    const openUrl = String(started.verificationUriComplete || started.verificationUri || 'https://www.microsoft.com/link');
+    const intervalMs = Math.max(2000, (Number(started.interval) || 5) * 1000);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'ms-device-modal';
+    overlay.className = 'pan-modal-backdrop';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'ms-device-title');
+
+    overlay.innerHTML = `
+      <div class="pan-modal">
+        <div class="pan-modal-head">
+          <div class="pan-modal-title-group">
+            <span class="badge badge-release">${escapeHtml(t('auth.deviceBadge', null, 'MICROSOFT OAUTH'))}</span>
+            <h3 id="ms-device-title">${escapeHtml(t('auth.deviceTitle', null, 'Conecta tu cuenta de Microsoft'))}</h3>
+          </div>
+          <button type="button" class="btn btn-xs" data-ms-close aria-label="${escapeHtml(t('auth.deviceClose', null, 'Cerrar'))}">✕</button>
+        </div>
+        <p class="pan-modal-subtitle">${escapeHtml(t('auth.deviceSub', null, 'Copia este código, abre Microsoft en tu navegador e inicia sesión para validar Minecraft Java:'))}</p>
+        <div class="ms-code-box">
+          <strong class="ms-code-value tabular" id="ms-device-code-val">${escapeHtml(userCode)}</strong>
+          <button type="button" class="btn btn-xs" data-ms-copy>
+            <span data-icon="copy"></span> ${escapeHtml(t('auth.copyCodeBtn', null, 'Copiar código'))}
+          </button>
+        </div>
+        <p class="ms-device-status muted" id="ms-device-status">${escapeHtml(t('auth.waitingConfirm', null, 'Esperando confirmación en microsoft.com/link…'))}</p>
+        <div class="pan-modal-actions">
+          <button type="button" class="btn btn-sm" data-ms-close>${escapeHtml(t('confirm.cancel', null, 'Cancelar'))}</button>
+          <a class="btn btn-primary btn-sm" href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer">
+            <span data-icon="arrow"></span> ${escapeHtml(t('auth.openMicrosoftBtn', null, 'Abrir Microsoft'))}
+          </a>
+        </div>
+      </div>`;
+
+    let closed = false;
+    let pollTimer = null;
+    const onKeyDown = (ev) => {
+      if (ev.key === 'Escape') {
+        closeMsDeviceModal();
+      }
+    };
+    const cleanup = () => {
+      closed = true;
+      if (pollTimer) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      document.removeEventListener('keydown', onKeyDown);
+    };
+    overlay._cleanup = cleanup;
+    document.addEventListener('keydown', onKeyDown);
+
+    overlay.addEventListener('click', (ev) => {
+      if (ev.target === overlay || ev.target.closest('[data-ms-close]')) {
+        closeMsDeviceModal();
+        return;
+      }
+      if (ev.target.closest('[data-ms-copy]')) {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(userCode)
+            .then(() => toast(t('auth.codeCopied', { code: userCode }, `Código ${userCode} copiado.`)))
+            .catch(() => {});
+        }
+      }
+    });
+
+    document.body.appendChild(overlay);
+    hydrateIcons(overlay);
+
+    const schedulePoll = () => {
+      if (closed) return;
+      pollTimer = window.setTimeout(async () => {
+        if (closed) return;
+        try {
+          const poll = await Nexus.api.auth.pollDeviceCode(deviceCode);
+          if (closed) return;
+          if (poll && poll.status === 'complete' && poll.account) {
+            closeMsDeviceModal();
+            await refreshAuthAndConfig();
+            toast(t('msg.signedIn', { name: poll.account.name }));
+            return;
+          }
+          if (poll && (poll.status === 'expired' || poll.status === 'denied')) {
+            const stEl = document.getElementById('ms-device-status');
+            if (stEl) stEl.textContent = poll.error || t('auth.errStartFail', null, 'El código expiró o se canceló.');
+            return;
+          }
+          schedulePoll();
+        } catch (err) {
+          if (closed) return;
+          const stEl = document.getElementById('ms-device-status');
+          if (stEl) stEl.textContent = publicErrorMessage(err);
+        }
+      }, intervalMs);
+    };
+    schedulePoll();
+  }
+
   function stopBedrockInstallPolling() {
     if (bedrockInstallTimer) {
       window.clearInterval(bedrockInstallTimer);
@@ -1721,13 +1956,14 @@
             await Nexus.api.auth.signOut();
             await refreshAuthAndConfig();
             toast(t('msg.signedOut'));
-          } else {
-            const profile = action === 'ms-restore'
-              ? await Nexus.api.auth.restore()
-              : await Nexus.api.auth.signIn();
+          } else if (action === 'ms-restore') {
+            const profile = await Nexus.api.auth.restore();
             if (!profile) throw new Error(t('msg.msProfileFail'));
             await refreshAuthAndConfig();
             toast(t('msg.signedIn', { name: profile.name }));
+          } else {
+            await showMsDeviceCodeModal();
+            node.disabled = false;
           }
         } catch (error) {
           toast(error.message, 'error');
@@ -2498,6 +2734,61 @@
         break;
       }
 
+      case 'mods-reset-builtin': {
+        if (Nexus.perfEngine && Nexus.perfEngine.PRESETS) {
+          const defaultMods = (Nexus.perfEngine.PRESETS.pvp && Array.isArray(Nexus.perfEngine.PRESETS.pvp.modIds))
+            ? [...Nexus.perfEngine.PRESETS.pvp.modIds]
+            : ['pan-client', 'sodium'];
+          await applyConfig({
+            performance: {
+              modIds: defaultMods,
+              panClient: { enabled: true }
+            }
+          }, t('msg.builtinRestored', null, 'Sodium, Pan Client y el stack FPS predeterminado restaurados.'));
+        }
+        break;
+      }
+
+      case 'modrinth-search': {
+        const kind = node.getAttribute('data-kind') === 'resourcepack' ? 'resourcepack' : 'mod';
+        const inputEl = document.getElementById(kind === 'resourcepack' ? 'rpacks-modrinth-query' : 'mods-modrinth-query');
+        if (inputEl && current.modrinth && current.modrinth[kind]) {
+          current.modrinth[kind].query = inputEl.value;
+        }
+        await searchModrinth(kind, { force: true });
+        break;
+      }
+
+      case 'modrinth-tag': {
+        const kind = node.getAttribute('data-kind') === 'resourcepack' ? 'resourcepack' : 'mod';
+        const tag = node.getAttribute('data-tag') || '';
+        if (current.modrinth && current.modrinth[kind]) {
+          current.modrinth[kind].query = tag;
+        }
+        const inputEl = document.getElementById(kind === 'resourcepack' ? 'rpacks-modrinth-query' : 'mods-modrinth-query');
+        if (inputEl) inputEl.value = tag;
+        await searchModrinth(kind, { force: true });
+        break;
+      }
+
+      case 'modrinth-toggle-filter': {
+        const kind = node.getAttribute('data-kind') === 'resourcepack' ? 'resourcepack' : 'mod';
+        if (current.modrinth && current.modrinth[kind]) {
+          current.modrinth[kind].matchTarget = !current.modrinth[kind].matchTarget;
+        }
+        refresh();
+        await searchModrinth(kind, { force: true });
+        break;
+      }
+
+      case 'modrinth-install': {
+        const kind = node.getAttribute('data-kind') === 'resourcepack' ? 'resourcepack' : 'mod';
+        const projectId = node.getAttribute('data-project-id');
+        const title = node.getAttribute('data-title') || '';
+        await installModrinthProject(kind, projectId, title);
+        break;
+      }
+
       case 'rpacks-pick': {
         const input = document.getElementById('rpacks-file-input');
         if (input) input.click();
@@ -2846,6 +3137,14 @@
         event.preventDefault();
         const input = document.getElementById('bedrock-pack-input');
         if (input) input.click();
+      } else if (event.target && event.target.id === 'mods-modrinth-query' && event.key === 'Enter') {
+        event.preventDefault();
+        state().modrinth.mod.query = event.target.value;
+        searchModrinth('mod', { force: true });
+      } else if (event.target && event.target.id === 'rpacks-modrinth-query' && event.key === 'Enter') {
+        event.preventDefault();
+        state().modrinth.resourcepack.query = event.target.value;
+        searchModrinth('resourcepack', { force: true });
       }
     });
 
@@ -2915,6 +3214,10 @@
       if (target.id === 'version-search') {
         state().ui.search = target.value;
         scheduleSearchRefresh('versions');
+      } else if (target.id === 'mods-modrinth-query') {
+        if (state().modrinth && state().modrinth.mod) state().modrinth.mod.query = target.value;
+      } else if (target.id === 'rpacks-modrinth-query') {
+        if (state().modrinth && state().modrinth.resourcepack) state().modrinth.resourcepack.query = target.value;
       } else if (target.id === 'new-install-name') {
         state().newInstall.name = target.value;
         updateNewInstallSubmitState();
@@ -3326,6 +3629,10 @@
           uploadingPack: false,
           preview: Boolean(config && config.bedrock && config.bedrock.preferredEdition === 'preview')
         },
+        modrinth: {
+          mod: { query: '', matchTarget: true, loading: false, error: '', hits: [], loadedOnce: false, installingId: '' },
+          resourcepack: { query: '', matchTarget: true, loading: false, error: '', hits: [], loadedOnce: false, installingId: '' }
+        },
         ui: { search: '', filter: 'all', sort: 'newest', limit: lowEndPageSize('versions') }
       };
 
@@ -3365,8 +3672,14 @@
           ensureNewInstallCatalog(false).catch(() => {});
         }
         if (view === 'folders') refreshFolders().catch(() => {});
-        if (view === 'mods') refreshCustomMods().catch(() => {});
-        if (view === 'resourcepacks') refreshResourcePacks().catch(() => {});
+        if (view === 'mods') {
+          refreshCustomMods().catch(() => {});
+          searchModrinth('mod', { onlyIfEmpty: true }).catch(() => {});
+        }
+        if (view === 'resourcepacks') {
+          refreshResourcePacks().catch(() => {});
+          searchModrinth('resourcepack', { onlyIfEmpty: true }).catch(() => {});
+        }
         if (view === 'bedrock') refreshBedrock(false).catch(() => {});
         if (view === 'installations') refreshInstallationStatus().catch(() => {});
         if (view === 'skins') ensureSkins(false).catch(() => {});
@@ -3380,11 +3693,16 @@
         ensureNewInstallCatalog(false).catch(() => {});
       }
       if (Nexus.router.current === 'folders') refreshFolders().catch(() => {});
-      if (Nexus.router.current === 'resourcepacks') refreshResourcePacks().catch(() => {});
+      if (Nexus.router.current === 'mods') searchModrinth('mod', { onlyIfEmpty: true }).catch(() => {});
+      if (Nexus.router.current === 'resourcepacks') {
+        refreshResourcePacks().catch(() => {});
+        searchModrinth('resourcepack', { onlyIfEmpty: true }).catch(() => {});
+      }
       if (Nexus.router.current === 'bedrock') refreshBedrock(false).catch(() => {});
       if (Nexus.router.current === 'skins') ensureSkins(false).catch(() => {});
       window.addEventListener('pagehide', () => {
         clearPanKeyCapture();
+        closeMsDeviceModal();
         stopBedrockInstallPolling();
         cancelPendingSearch();
         for (const dispose of unsubscribers.splice(0)) {
