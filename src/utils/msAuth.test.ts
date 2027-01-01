@@ -50,3 +50,27 @@ test('mapXstsErrorCode provides human-readable Spanish guidance for known XSTS c
   assert.match(mapXstsErrorCode('2148916238'), /menor de edad|familiar/i);
   assert.match(mapXstsErrorCode('2148916236'), /edad/i);
 });
+
+test('frontend and backends agree on authenticated/declined/slow_down and account id/uuid contract', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = process.cwd();
+
+  const webBridge = fs.readFileSync(path.join(root, 'public/js/web-bridge.js'), 'utf8');
+  assert.match(webBridge, /data\.status === 'authenticated' \|\| data\.status === 'complete'/);
+  assert.match(webBridge, /data\.account\.uuid \|\| data\.account\.id/);
+  assert.match(webBridge, /data\.status !== 'slow_down'/);
+
+  const appJs = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
+  assert.match(appJs, /let intervalMs =/);
+  assert.match(appJs, /poll\.status === 'authenticated' \|\| poll\.status === 'complete'/);
+  assert.match(appJs, /poll\.status === 'slow_down'/);
+  assert.match(appJs, /poll\.status === 'declined'/);
+
+  const msAuthSrc = fs.readFileSync(path.join(root, 'src/utils/msAuth.ts'), 'utf8');
+  assert.match(msAuthSrc, /id:\s*dashedUuid[\s\S]*uuid:\s*dashedUuid/);
+
+  const panMc = fs.readFileSync(path.join(root, 'src/native/pan_mc.c'), 'utf8');
+  assert.match(panMc, /"id\\":\\"%s\\",\\"uuid\\":\\"%s\\"/);
+});
+

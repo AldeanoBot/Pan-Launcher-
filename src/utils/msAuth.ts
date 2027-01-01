@@ -42,6 +42,7 @@ export interface MsDeviceCodeResult {
 
 export interface MsAccountSession {
   id: string;
+  uuid: string;
   rawUuid: string;
   name: string;
   xuid: string;
@@ -274,8 +275,10 @@ export async function exchangeMsaForMinecraft(
   }
 
   const rawUuid = String(profRes.data.id).replace(/[^0-9a-f]/gi, '').toLowerCase();
+  const dashedUuid = formatDashedUuid(rawUuid);
   return {
-    id: formatDashedUuid(rawUuid),
+    id: dashedUuid,
+    uuid: dashedUuid,
     rawUuid,
     name: String(profRes.data.name),
     xuid,

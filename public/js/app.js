@@ -1210,7 +1210,7 @@
     const userCode = String(started.userCode || '');
     const deviceCode = String(started.deviceCode || '');
     const openUrl = String(started.verificationUriComplete || started.verificationUri || 'https://www.microsoft.com/link');
-    const intervalMs = Math.max(2000, (Number(started.interval) || 5) * 1000);
+    let intervalMs = Math.max(2000, (Number(started.interval) || 5) * 1000);
 
     const overlay = document.createElement('div');
     overlay.id = 'ms-device-modal';
@@ -1286,13 +1286,18 @@
         try {
           const poll = await Nexus.api.auth.pollDeviceCode(deviceCode);
           if (closed) return;
-          if (poll && poll.status === 'complete' && poll.account) {
+          if (poll && (poll.status === 'authenticated' || poll.status === 'complete') && poll.account) {
             closeMsDeviceModal();
             await refreshAuthAndConfig();
             toast(t('msg.signedIn', { name: poll.account.name }));
             return;
           }
-          if (poll && (poll.status === 'expired' || poll.status === 'denied')) {
+          if (poll && poll.status === 'slow_down') {
+            intervalMs = Math.min(30000, intervalMs + 5000);
+            schedulePoll();
+            return;
+          }
+          if (poll && (poll.status === 'expired' || poll.status === 'declined' || poll.status === 'denied' || poll.status === 'error')) {
             const stEl = document.getElementById('ms-device-status');
             if (stEl) stEl.textContent = poll.error || t('auth.errStartFail', null, 'El código expiró o se canceló.');
             return;
@@ -3620,6 +3625,7 @@
           stale: false
         },
         apkStatus: { available: false, source: 'none', filename: 'launcher-mobile.apk', downloadUrl: null },
+        nativeStatus: null,
         bedrock: {
           status: bedrockStatus || null,
           servers: Array.isArray(bedrockServers) ? bedrockServers : [],
@@ -3721,8 +3727,11 @@
           .then((data) => {
             if (!data || !Nexus.state) return;
             const prev = Nexus.state.apkStatus && Nexus.state.apkStatus.available;
+            const prevNative = Nexus.state.nativeStatus ? Nexus.state.nativeStatus.ready : null;
             Nexus.state.apkStatus = data;
-            if (Boolean(data.available) !== Boolean(prev) && Nexus.router.current === 'settings') {
+            Nexus.state.nativeStatus = data.nativeExe || null;
+            const nextNative = Nexus.state.nativeStatus ? Nexus.state.nativeStatus.ready : null;
+            if ((Boolean(data.available) !== Boolean(prev) || nextNative !== prevNative) && Nexus.router.current === 'settings') {
               refresh();
             }
           })

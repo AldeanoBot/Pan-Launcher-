@@ -73,6 +73,8 @@
     const isStandalone = Boolean(Nexus.pwa && typeof Nexus.pwa.isStandalone === 'function' && Nexus.pwa.isStandalone());
     const lang = (Nexus.i18n && Nexus.i18n.getLang && Nexus.i18n.getLang() === 'en') ? 'en' : 'es';
     const apkAvailable = Boolean(state && state.apkStatus && state.apkStatus.available);
+    const nativeStatus = state && state.nativeStatus ? state.nativeStatus : null;
+    const exeOutdated = Boolean(nativeStatus && nativeStatus.ready === false);
     return `
       <section class="panel" id="descargar-pc">
         <div class="panel-head">
@@ -87,9 +89,10 @@
             <div>
               <div class="download-card-head">
                 <strong>${escapeHtml(t('settings.dlWinZipTitle'))}</strong>
-                <span class="badge badge-release">${escapeHtml(t('settings.dlMainBadge'))}</span>
+                <span class="badge badge-release">${escapeHtml(exeOutdated ? t('settings.dlWinZipRecommendedBadge') : t('settings.dlMainBadge'))}</span>
               </div>
               <p>${t('settings.dlWinZipDesc')}</p>
+              ${exeOutdated ? `<div class="download-card-warning" role="note">${t('settings.dlWinExeOutdatedDesc')}</div>` : ''}
             </div>
             <div class="download-card-actions">
               <a class="btn btn-primary btn-sm"
@@ -200,7 +203,7 @@
         ${pageHead(t('settings.eyebrow'), t('settings.title'), t('settings.sub'))}
 
         <section class="panel tour-replay-panel">
-          <div class="panel-head" style="margin-bottom:0;">
+          <div class="panel-head">
             <div>
               <h3>${escapeHtml(t('settings.tourTitle'))}</h3>
               <p>${escapeHtml(t('settings.tourSub'))}</p>

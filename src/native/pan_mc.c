@@ -3697,10 +3697,26 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
     const PanJsonValue* emods = pan_json_get(req_json, "enabledModIds");
     size_t mod_req_count = (emods && emods->type == PAN_JSON_ARRAY) ? emods->u.arr.count : 0;
     int can_install_pan_client = 0;
+    wchar_t pan_src_resolved[MAX_PATH] = L"";
     {
       wchar_t pan_dst[MAX_PATH], pan_src[MAX_PATH];
       _snwprintf(pan_dst, MAX_PATH, L"%ls\\pan-client.jar", mods_dir);
       _snwprintf(pan_src, MAX_PATH, L"%ls\\app\\assets\\mods\\pan-client.jar", g_mc.base_dir);
+      if (file_exists_nonempty_w(pan_src)) {
+        wcsncpy(pan_src_resolved, pan_src, MAX_PATH - 1);
+        pan_src_resolved[MAX_PATH - 1] = L'\0';
+      } else {
+        wchar_t exe_path[MAX_PATH];
+        if (GetModuleFileNameW(NULL, exe_path, MAX_PATH) > 0) {
+          wchar_t* slash = wcsrchr(exe_path, L'\\');
+          if (slash) *slash = L'\0';
+          _snwprintf(pan_src, MAX_PATH, L"%ls\\app\\assets\\mods\\pan-client.jar", exe_path);
+          if (file_exists_nonempty_w(pan_src)) {
+            wcsncpy(pan_src_resolved, pan_src, MAX_PATH - 1);
+            pan_src_resolved[MAX_PATH - 1] = L'\0';
+          }
+        }
+      }
       DeleteFileW(pan_dst);
       int want_pan_client = 0;
       for (size_t i = 0; i < mod_req_count; i++) {
@@ -3712,7 +3728,7 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
       if (modded_ready &&
           (strcmp(loader, "Fabric") == 0 || strcmp(loader, "Quilt") == 0 ||
            strcmp(loader, "NeoForge") == 0 || strcmp(loader, "Forge") == 0) &&
-          want_pan_client && file_exists_nonempty_w(pan_src)) {
+          want_pan_client && pan_src_resolved[0]) {
         can_install_pan_client = 1;
       }
     }
@@ -3925,11 +3941,10 @@ static DWORD WINAPI LaunchWorkerThread(LPVOID param) {
             break;
           }
         }
-        if (has_fapi) {
-          wchar_t pan_dst[MAX_PATH], pan_src[MAX_PATH];
+        if (has_fapi && pan_src_resolved[0]) {
+          wchar_t pan_dst[MAX_PATH];
           _snwprintf(pan_dst, MAX_PATH, L"%ls\\pan-client.jar", mods_dir);
-          _snwprintf(pan_src, MAX_PATH, L"%ls\\app\\assets\\mods\\pan-client.jar", g_mc.base_dir);
-          copy_file_w_safe(pan_src, pan_dst);
+          copy_file_w_safe(pan_src_resolved, pan_dst);
         }
       }
 
@@ -5529,6 +5544,7 @@ static PanJsonValue* ms_winhttp_call(
     return NULL;
   }
   uint8_t chunk[8192];
+  int truncated = 0;
   for (;;) {
     DWORD avail = 0;
     if (!WinHttpQueryDataAvailable(hReq, &avail) || avail == 0) break;
@@ -5540,15 +5556,22 @@ static PanJsonValue* ms_winhttp_call(
       if (len + rd + 1 > cap) {
         size_t ncap = cap * 2;
         while (ncap < len + rd + 1) ncap *= 2;
-        if (ncap > 2u * 1024u * 1024u) break;
+        if (ncap > 2u * 1024u * 1024u) {
+          truncated = 1;
+          break;
+        }
         char* nb = (char*)realloc(mem, ncap);
-        if (!nb) break;
+        if (!nb) {
+          truncated = 1;
+          break;
+        }
         mem = nb;
         cap = ncap;
       }
       memcpy(mem + len, chunk, rd);
       len += rd;
     }
+    if (truncated) break;
   }
   mem[len] = '\0';
   WinHttpCloseHandle(hReq);
@@ -5715,10 +5738,10 @@ static int ms_exchange_for_minecraft(
   if (e_rt) sanitize_json_str(refresh_token ? refresh_token : "", e_rt, 4096);
 
   _snprintf(out_account_json, out_cap,
-            "{\"id\":\"%s\",\"rawUuid\":\"%s\",\"name\":\"%s\",\"xuid\":\"%s\","
+            "{\"id\":\"%s\",\"uuid\":\"%s\",\"rawUuid\":\"%s\",\"name\":\"%s\",\"xuid\":\"%s\","
             "\"accessToken\":\"%s\",\"refreshToken\":\"%s\",\"expiresAt\":%lld,"
             "\"clientId\":\"%s\",\"mode\":\"%s\",\"ownsMinecraft\":true}",
-            dashed, raw_u, e_name, e_xuid,
+            dashed, dashed, raw_u, e_name, e_xuid,
             e_mc ? e_mc : "", e_rt ? e_rt : "", exp_ms,
             cfg->client_id, cfg->is_entra ? "entra" : "live");
   out_account_json[out_cap - 1] = '\0';

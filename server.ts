@@ -61,6 +61,7 @@ import {
   refreshMsAccountSession,
   startMsDeviceCodeFlow,
 } from './src/utils/msAuth';
+import { inspectNativeExeStatus } from './src/utils/nativeStatus';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1803,15 +1804,22 @@ async function startServer() {
     };
   }
 
+  app.get('/api/pc/native-status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(inspectNativeExeStatus(__dirname));
+  });
+
   app.get('/api/pc/apk-status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const info = resolveApkDistribution();
+    const nativeExe = inspectNativeExeStatus(__dirname);
     res.json({
       available: info.available,
       source: info.source,
       filename: info.filename,
       sizeBytes: info.sizeBytes,
       downloadUrl: info.downloadUrl,
+      nativeExe,
     });
   });
 

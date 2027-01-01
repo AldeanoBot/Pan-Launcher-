@@ -2036,6 +2036,36 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR lpCmdLine, int nCmdS
   _snwprintf(g_appRoot, MAX_PATH, L"%ls\\app", g_panDir);
   g_appRoot[MAX_PATH - 1] = L'\0';
 
+  {
+    wchar_t indexCheck[MAX_PATH];
+    _snwprintf(indexCheck, MAX_PATH, L"%ls\\index.html", g_appRoot);
+    indexCheck[MAX_PATH - 1] = L'\0';
+    if (!FileExistsW(indexCheck) && g_selfPath[0]) {
+      wchar_t selfDir[MAX_PATH];
+      wcsncpy(selfDir, g_selfPath, MAX_PATH - 1);
+      selfDir[MAX_PATH - 1] = L'\0';
+      wchar_t* slash = wcsrchr(selfDir, L'\\');
+      if (slash) *slash = L'\0';
+      wchar_t localCand[MAX_PATH];
+      _snwprintf(localCand, MAX_PATH, L"%ls\\app\\index.html", selfDir);
+      localCand[MAX_PATH - 1] = L'\0';
+      if (FileExistsW(localCand)) {
+        _snwprintf(g_appRoot, MAX_PATH, L"%ls\\app", selfDir);
+        g_appRoot[MAX_PATH - 1] = L'\0';
+        _snwprintf(indexCheck, MAX_PATH, L"%ls\\index.html", g_appRoot);
+        indexCheck[MAX_PATH - 1] = L'\0';
+      }
+    }
+    if (!FileExistsW(indexCheck)) {
+      MessageBoxW(
+          NULL,
+          L"No se encontraron los archivos de la interfaz (app\\index.html).\n\nEjecuta Pan-Launcher-Setup.exe o Pan-Launcher-Windows.zip (Instalar-Guiado.cmd) para completar la instalación.",
+          L"Pan-Launcher",
+          MB_OK | MB_ICONERROR);
+      return 1;
+    }
+  }
+
   WSADATA wsa;
   if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
     MessageBoxW(NULL, L"No se pudo inicializar Winsock2 en Windows.", L"Pan-Launcher", MB_OK | MB_ICONERROR);

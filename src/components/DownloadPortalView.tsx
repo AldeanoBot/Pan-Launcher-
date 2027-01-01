@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -50,7 +50,23 @@ const INSTALL_STEPS = [
 
 export function DownloadPortalView({ onOpenWebClient }: DownloadPortalViewProps) {
   const [dlState, setDlState] = useState<DownloadProgressState>(INITIAL_DOWNLOAD_STATE);
+  const [nativeExeReady, setNativeExeReady] = useState<boolean | null>(null);
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/pc/native-status', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.ready === 'boolean') {
+          setNativeExeReady(data.ready);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const startDownload = async (endpoint: string, filename: string) => {
     await downloadInstallerWithProgress(endpoint, filename, setDlState);
@@ -246,6 +262,15 @@ export function DownloadPortalView({ onOpenWebClient }: DownloadPortalViewProps)
                       Probar descarga en .zip
                     </a>
                   </div>
+                </div>
+              )}
+
+              {nativeExeReady === false && (
+                <div
+                  role="note"
+                  className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-xs text-amber-100 leading-relaxed"
+                >
+                  <strong className="text-amber-300">Usa el paquete .zip recomendado:</strong> el binario precompilado <code className="text-amber-200">Pan-Launcher-Setup.exe</code> está pendiente de recompilarse en GitHub Actions y no incluye Bedrock ni Microsoft Login. <strong className="text-white">Pan-Launcher-Windows.zip</strong> (<code className="text-emerald-300">Instalar-Guiado.cmd</code>) ya trae todo funcionando al 100%.
                 </div>
               )}
 

@@ -399,4 +399,28 @@ test('buildUnixSelfContainedSh and Mac/Linux helpers embed hardened Python 3 bac
   assert.match(serverPy, /"threadtweak": "vSEH1ERy"/);
 });
 
+test('native Windows C host sources and CI workflow include manifest, startup fallback, and Setup.exe assembly', () => {
+  const root = process.cwd();
+  const hostRc = fs.readFileSync(path.join(root, 'src/native/pan_host.rc'), 'utf8');
+  const hostManifest = fs.readFileSync(path.join(root, 'src/native/pan_host.manifest'), 'utf8');
+  const hostC = fs.readFileSync(path.join(root, 'src/native/pan_host.c'), 'utf8');
+  const stubC = fs.readFileSync(path.join(root, 'src/native/pan_stub.c'), 'utf8');
+  const mcC = fs.readFileSync(path.join(root, 'src/native/pan_mc.c'), 'utf8');
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/build-pan-client-and-native.yml'), 'utf8');
+
+  assert.match(hostRc, /pan_host\.manifest/);
+  assert.match(hostManifest, /name="PanLauncher\.Desktop"/);
+  assert.match(hostC, /No se encontraron los archivos de la interfaz/);
+  assert.match(hostC, /app\\\\index\.html/);
+  assert.match(stubC, /CheckLocalPortOpen/);
+  assert.match(stubC, /Bedrock Edition/);
+  assert.match(mcC, /if \(truncated\) break;/);
+  assert.match(mcC, /pan_src_resolved/);
+  assert.match(workflow, /-O2 -s -municode -mwindows/);
+  assert.match(workflow, /build-release-installers:/);
+  assert.match(workflow, /npm run build:releases/);
+  assert.match(workflow, /Pan-Launcher-Setup\.exe/);
+});
+
+
 

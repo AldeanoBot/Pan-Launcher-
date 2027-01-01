@@ -1861,12 +1861,19 @@
           body: JSON.stringify({ deviceCode: String(deviceCode || ''), clientId })
         });
         const data = await resp.json().catch(() => ({}));
-        if (!resp.ok && data.status !== 'pending') {
+        if (!resp.ok && data.status !== 'pending' && data.status !== 'slow_down') {
           throw new Error((data && data.error) || tr('auth.errPollFail', null, 'Error comprobando el estado de Microsoft.'));
         }
-        if (data.status === 'complete' && data.account && data.account.uuid && data.account.name) {
+        const accUuid = data && data.account ? String(data.account.uuid || data.account.id || '').trim() : '';
+        if (
+          data
+          && (data.status === 'authenticated' || data.status === 'complete')
+          && data.account
+          && accUuid
+          && data.account.name
+        ) {
           store.msaAccount = {
-            uuid: String(data.account.uuid),
+            uuid: accUuid,
             name: String(data.account.name),
             xuid: String(data.account.xuid || ''),
             accessToken: String(data.account.accessToken || ''),
@@ -1893,11 +1900,12 @@
           body: JSON.stringify({ refreshToken, clientId })
         });
         const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data || data.ok === false || !data.account) {
+        const accUuid = data && data.account ? String(data.account.uuid || data.account.id || '').trim() : '';
+        if (!resp.ok || !data || data.ok === false || !data.account || !accUuid || !data.account.name) {
           throw new Error((data && data.error) || tr('auth.errRefreshFail', null, 'No se pudo renovar la sesión de Microsoft.'));
         }
         store.msaAccount = {
-          uuid: String(data.account.uuid),
+          uuid: accUuid,
           name: String(data.account.name),
           xuid: String(data.account.xuid || ''),
           accessToken: String(data.account.accessToken || ''),

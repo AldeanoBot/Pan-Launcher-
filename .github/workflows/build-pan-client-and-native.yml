@@ -60,11 +60,83 @@ jobs:
           mkdir -p native
           x86_64-w64-mingw32-windres src/native/pan_stub.rc -O coff -o native/pan_stub.res
           x86_64-w64-mingw32-windres src/native/pan_host.rc -O coff -o native/pan_host.res
-          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_stub.c native/pan_stub.res -lws2_32 -lshell32 -lole32 -luuid -lcomctl32 -lgdi32 -luser32 -o native/pan-stub.exe
-          x86_64-w64-mingw32-gcc -O2 -municode -mwindows src/native/pan_host.c src/native/pan_mc.c native/pan_host.res -lws2_32 -lwinhttp -lshell32 -lole32 -luuid -ladvapi32 -lgdi32 -luser32 -lcomdlg32 -lshlwapi -lcrypt32 -lbcrypt -ldwmapi -o native/pan-host.exe
+          x86_64-w64-mingw32-gcc -O2 -s -municode -mwindows src/native/pan_stub.c native/pan_stub.res -lws2_32 -lshell32 -lole32 -luuid -lcomctl32 -lgdi32 -luser32 -o native/pan-stub.exe
+          x86_64-w64-mingw32-gcc -O2 -s -municode -mwindows src/native/pan_host.c src/native/pan_mc.c native/pan_host.res -lws2_32 -lwinhttp -lshell32 -lole32 -luuid -ladvapi32 -lgdi32 -luser32 -lcomdlg32 -lshlwapi -lcrypt32 -lbcrypt -ldwmapi -o native/pan-host.exe
+          grep -aFq '"bedrock":true' native/pan-host.exe
+          grep -aFq '"msAuth":true' native/pan-host.exe
       - uses: actions/upload-artifact@v4
         with:
           name: pan-windows-native-binaries
           path: |
             native/pan-host.exe
             native/pan-stub.exe
+          if-no-files-found: error
+
+  build-release-installers:
+    needs: [test-launcher, build-pan-client-mod, build-windows-native-hosts]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pan-client-jar
+          path: public/assets/mods
+      - uses: actions/download-artifact@v4
+        with:
+          name: pan-windows-native-binaries
+          path: native
+      - name: Verify staged pan-client.jar & native binaries
+        run: |
+          set -euo pipefail
+          JAR_FOUND=$(find public/assets/mods -type f -name 'pan-client.jar' | head -n1)
+          test -s "$JAR_FOUND"
+          mkdir -p assets/mods
+          if [ "$JAR_FOUND" != "public/assets/mods/pan-client.jar" ]; then
+            cp "$JAR_FOUND" public/assets/mods/pan-client.jar
+          fi
+          cp public/assets/mods/pan-client.jar assets/mods/pan-client.jar
+          test -s native/pan-host.exe
+          test -s native/pan-stub.exe
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:releases
+      - name: Verify Pan-Launcher-Setup.exe contains latest Pan-Launcher.exe & pan-client.jar
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import JSZip from "jszip";
+            const buf = fs.readFileSync("release/Pan-Launcher-Setup.exe");
+            const peOff = buf.readUInt32LE(0x3c);
+            const numSec = buf.readUInt16LE(peOff + 6);
+            const optSize = buf.readUInt16LE(peOff + 20);
+            const secOff = peOff + 24 + optSize + (numSec - 1) * 40;
+            const name = buf.toString("ascii", secOff, secOff + 7);
+            if (name !== ".panpkg") throw new Error("Missing .panpkg section");
+            const vSize = buf.readUInt32LE(secOff + 8);
+            const rawPtr = buf.readUInt32LE(secOff + 20);
+            const pkg = await JSZip.loadAsync(buf.subarray(rawPtr, rawPtr + vSize));
+            const host = await pkg.file("Pan-Launcher.exe")?.async("nodebuffer");
+            if (!host || !host.includes(Buffer.from("\"bedrock\":true")) || !host.includes(Buffer.from("\"msAuth\":true"))) {
+              throw new Error("Embedded Pan-Launcher.exe is missing bedrock or msAuth");
+            }
+            if (!pkg.file("app/assets/mods/pan-client.jar")) {
+              throw new Error("Embedded bundle is missing app/assets/mods/pan-client.jar");
+            }
+            console.log("Verified Pan-Launcher-Setup.exe cleanly.");
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pan-launcher-windows-exe
+          path: |
+            release/Pan-Launcher-Setup.exe
+            native/pan-host.exe
+            native/pan-stub.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pan-launcher-all-installers
+          path: release/
+          if-no-files-found: error

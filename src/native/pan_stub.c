@@ -351,6 +351,38 @@ static int CreateShortcutLnk(
   return ok;
 }
 
+static int CheckLocalPortOpen(uint16_t port) {
+  SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  if (s == INVALID_SOCKET) return 0;
+
+  u_long nonblock = 1;
+  ioctlsocket(s, FIONBIO, &nonblock);
+
+  struct sockaddr_in addr;
+  ZeroMemory(&addr, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+  int open = (connect(s, (struct sockaddr*)&addr, sizeof(addr)) == 0);
+  if (!open && WSAGetLastError() == WSAEWOULDBLOCK) {
+    fd_set wfds;
+    FD_ZERO(&wfds);
+    FD_SET(s, &wfds);
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 80000;
+    if (select(0, NULL, &wfds, NULL, &tv) > 0) {
+      int soErr = 0;
+      int soLen = sizeof(soErr);
+      getsockopt(s, SOL_SOCKET, SO_ERROR, (char*)&soErr, &soLen);
+      open = (soErr == 0);
+    }
+  }
+  closesocket(s);
+  return open;
+}
+
 static void StopRunningLocalHost(void) {
   WSADATA wsa;
   if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return;
@@ -403,10 +435,20 @@ static void StopRunningLocalHost(void) {
     closesocket(s);
   }
 
-  WSACleanup();
   if (stoppedAny) {
-    Sleep(350);
+    for (int attempt = 0; attempt < 15; attempt++) {
+      int anyAlive = 0;
+      for (uint16_t p = 41735; p <= 41745; p++) {
+        if (CheckLocalPortOpen(p)) {
+          anyAlive = 1;
+          break;
+        }
+      }
+      if (!anyAlive) break;
+      Sleep(100);
+    }
   }
+  WSACleanup();
 }
 
 static DWORD WINAPI InstallThreadProc(LPVOID param) {
@@ -662,18 +704,18 @@ static void PaintWizard(HWND hwnd) {
     SetTextColor(hdc, RGB(180, 188, 200));
     DrawTextW(
         hdc,
-        L"Este asistente instalará Pan-Launcher como aplicación propia en tu ordenador (sin usar pestañas de Chrome) para descargar e iniciar Minecraft Java real.",
+        L"Este asistente instalará Pan-Launcher como aplicación propia en tu ordenador (sin usar pestañas de Chrome) para jugar Minecraft Java real y Bedrock Edition.",
         -1, &dRc, DT_LEFT | DT_WORDBREAK);
 
     const wchar_t* stepTitles[3] = {
         L"1. Instala los archivos y servidor local en tu PC",
         L"2. Crea accesos directos propios de Pan-Launcher",
-        L"3. Listo para abrir Minecraft Java real"
+        L"3. Listo para Minecraft Java y Bedrock"
     };
     const wchar_t* stepDescs[3] = {
         L"Extrae los archivos en AppData\\Local\\Pan-launcher sin modificar tus mundos actuales.",
         L"Añade el icono en tu Escritorio y Menú Inicio para abrirlo en su propia ventana.",
-        L"Al pulsar «Jugar ahora» descarga Java, Minecraft oficial y mods FPS automáticamente."
+        L"Descarga Java, mods FPS (Sodium + Pan Client) y lanza Bedrock para Windows en un clic."
     };
 
     for (int i = 0; i < 3; i++) {

@@ -2643,6 +2643,29 @@ body.pan-low-power .topbar-status .status-indicator {
   gap: 8px;
 }
 
+.download-card-warning {
+  padding: 9px 11px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.08);
+  color: #fde68a;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.download-card-warning strong {
+  color: #fef3c7;
+}
+
+.download-card-warning code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fde68a;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 .guide-steps {
   display: grid;
   gap: 8px;
@@ -3328,6 +3351,10 @@ body.pan-low-power .topbar-status .status-indicator {
 .tour-replay-panel {
   border-color: var(--accent-line);
   background: linear-gradient(135deg, rgba(240, 178, 58, 0.08) 0%, var(--surface) 100%);
+}
+
+.tour-replay-panel .panel-head {
+  margin-bottom: 0;
 }
 
 .simple-details {
